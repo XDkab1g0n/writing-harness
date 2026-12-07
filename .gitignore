@@ -1,5 +1,6 @@
 /canon/
 /workspace/
+/library/
 __pycache__/
 *.pyc
 .venv/

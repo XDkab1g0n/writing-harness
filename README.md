@@ -2,52 +2,67 @@
 
 Deep canon, thin harness, freehand writer.
 
-獨立的 LLM 小說創作工具。Git 管理正典版本，CLI 負責確定性檢索與稿件持久化，宿主 Agent 負責創作、研究與獨立閱讀。不內建模型 API、不強制工作流。
+獨立的 LLM 小說創作工具。Git 管理正典版本，CLI 負責確定性檢索與稿件持久化；創作由宿主 Agent 自主完成。沒有模型 API、固定工作流或必須調用的研究代理。
 
-## 使用
+## 初始化
 
-需要 Python 3.10+、Git。無第三方 Python 執行依賴。
+需要 Python 3.10+、Git（支援 sparse-checkout）。無第三方 Python 依賴。先在創作 Agent 外部完成建置，再於本地目錄開啟新的創作上下文。以下以《雪奈》為例：
 
 ```sh
 git clone https://github.com/XDkab1g0n/writing-harness.git
 cd writing-harness
-git clone https://github.com/XDkab1g0n/yukina-repo.git canon
-python harness.py workspace new my-story
-python harness.py --story my-story canon tree --depth 1
-python harness.py --story my-story canon tree characters/sakuya-yukina
-python harness.py --story my-story canon search "導航員" --scope characters
-python harness.py --story my-story canon read characters/navigator/profile.md
+python bootstrap.py --canon-url https://github.com/XDkab1g0n/yukina-repo.git --library-url https://github.com/XDkab1g0n/yukina-zero-night.git
 ```
 
-將正文寫入 `workspace/my-story/`，自行選擇檔名。需要保存版本時：
+bootstrap 建立 canon 與 workspace；library 選用。既有目錄保留原狀，不自動 pull、覆寫或推送。舊作品庫以 sparse-checkout 取用品味、作品與範文，不在其工作樹展開舊正典與舊流程（Git 物件仍可能包含其他檔案）。也可使用自有的本地 library。
 
-```sh
-python harness.py workspace snapshot my-story draft.md v1.md
-python harness.py workspace list
+```text
+canon/world/                  # 唯一正典
+library/taste.md              # 通用品味檔（選用）
+library/method/taste_memory.md # 舊《雪奈》品味檔（替代入口）
+library/method/idea_log.md    # 作品紀錄（選用）
+library/stories/              # 作品庫
+library/examples/             # 佳作與片段
+workspace/                    # 進行中稿件、版本與回饋
 ```
 
-工作區可自由增刪筆記與草稿；snapshot 不覆寫既有版本。每篇作品建立時保存正典 commit 於 `.canon-ref`；使用 `--story` 讀取該版本，避免創作過程混入新版設定。未指定 story 時讀 HEAD，可用 `--ref` 指定版本。CLI 不修改正典。
+在已初始化的工作環境中啟動 Agent，給具體創作目標即可。例如：「讓整個地下世界見識銀色幽靈究竟有多可怕，寫成一篇現在篇小說。」AGENTS.md 是支援該入口的宿主之發現提示；其他宿主直接提供 writing skill。
 
 ## Agent Skills
 
-將 [writing](skills/writing/SKILL.md) 提供給主作者；需要時由宿主調用 [research](skills/research/SKILL.md) 或 [reading](skills/reading/SKILL.md)。宿主須具備本地檔案與命令執行能力。子代理由宿主提供，本工具不模擬獨立 Agent。無子代理時可自行查正典，但不能稱為獨立冷讀。
+- [writing](skills/writing/SKILL.md)：作者自主取用正典、構思、寫作與修訂。範文選用；品味雷點不作為初稿指令。
+- [reading](skills/reading/SKILL.md)：在獨立上下文讀正文並校準讀者品味。交接正文路徑、使用者要求、回饋輸出路徑，以及存在時的品味檔案路徑（優先 library/taste.md，否則 library/method/taste_memory.md）。
+- [research](skills/research/SKILL.md)：可選的研究委派契約，作者也可直接查閱原文，不是預設依賴。
 
-研究與閱讀以問題或稿件路徑交接，不傳遞整份創作上下文。Skills 不需全部預載。
+子代理由宿主提供，本工具不模擬獨立 Agent。無子代理時可自審，但不能稱為獨立冷讀。Skills 不需全部預載。
+
+## 讀者品味與作品庫
+
+正典回答人物與世界是什麼；品味與佳作提供使用者偏好的閱讀體驗，不具有正典效力。作者與 Reader 可按需選讀佳作，不把整套範文固定塞入上下文，也不將舊專案的流程約束搬回來。
+
+使用者給出真實讀後回饋時，可依其意圖把偏好與相關作品記入 library 的品味檔，保留來源與脈絡；不要把模型自評寫成讀者回饋。作品經使用者接受後可存入 library/stories/ 並補作品紀錄。library 若是 Git repo，長期保存由使用者或宿主依授權提交、推送；bootstrap 不代為發布。canon、library、workspace 各自獨立，使用者資料不屬於通用工具。
 
 ## CLI
 
+```sh
+python harness.py workspace new my-story
+python harness.py --story my-story canon tree characters/sakuya-yukina
+python harness.py --story my-story canon read characters/navigator/profile.md
+python harness.py workspace snapshot my-story draft.md v1.md
+```
+
+每篇作品建立時保存正典 commit 於 .canon-ref；使用 --story 讀取該版本。未指定 story 時讀 HEAD，可用 --ref 指定版本。CLI 不修改正典。工作區可自由增刪筆記與草稿；snapshot 不覆寫既有版本。
+
 | 命令 | 功能 |
 |---|---|
-| `canon tree [scope] --depth N --limit N` | 語義目錄探索，預設深度 2、80 筆 |
-| `canon search QUERY --scope PATH --limit N` | 檔名與正文的字面搜尋，預設 20 筆，附行號 |
-| `canon read PATH --start N --lines N` | 讀取原文，預設 100 行 |
-| `workspace new NAME` | 建立稿件目錄，固定正典 commit |
-| `workspace list` | 列出作品與正典版本 |
-| `workspace snapshot NAME SOURCE DESTINATION` | 保存 Markdown 稿件版本，不覆寫 |
+| canon tree [scope] --depth N --limit N | 語義目錄探索，預設深度 2、80 筆 |
+| canon search QUERY --scope PATH --limit N | 字面搜尋，預設 20 筆，附行號 |
+| canon read PATH --start N --lines N | 讀取原文，預設 100 行 |
+| workspace new NAME | 建立稿件目錄，固定正典 commit |
+| workspace list | 列出作品與正典版本 |
+| workspace snapshot NAME SOURCE DESTINATION | 保存 Markdown 稿件版本，不覆寫 |
 
-全域參數放在命令之前。以 `--canon PATH`、`--workspace PATH` 或環境變數 `WH_CANON`、`WH_WORKSPACE` 指向其他專案；正典 Git repo 須有 `world/` 目錄。路徑可省略 `world/`。搜尋結果不是語義判決，無命中不代表未設定。
-
-使用者作品、範文、品味與正典均留在獨立資料庫或工作區，不屬於工具。
+全域參數放在命令之前。以 --canon PATH、--workspace PATH 或環境變數 WH_CANON、WH_WORKSPACE 指向其他專案；bootstrap 另接受 --library PATH 或 WH_LIBRARY。自訂路徑請使用相同環境變數或告知宿主。正典 Git repo 須有 world/ 目錄；檢索路徑可省略 world/。無字面命中不代表未設定。
 
 ## 測試
 
