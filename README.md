@@ -2,7 +2,7 @@
 
 Deep canon, thin harness, freehand writer.
 
-獨立的 LLM 小說創作工具。Git 管理正典版本，CLI 負責確定性檢索與稿件持久化；創作由宿主 Agent 自主完成。沒有模型 API、固定工作流或必須調用的研究代理。
+獨立的 LLM 小說創作工具。Git 管理正典版本，CLI 負責確定性檢索與稿件持久化；創作由宿主 Agent 自主完成。沒有模型 API 或固定工作流；作者可自行研究或委派宿主子代理。
 
 ## 初始化
 
@@ -32,7 +32,6 @@ workspace/                    # 進行中稿件、版本與回饋
 
 - [writing](skills/writing/SKILL.md)：作者自主取用正典、構思、寫作與修訂。範文選用；品味雷點不作為初稿指令。
 - [reading](skills/reading/SKILL.md)：在獨立上下文讀正文並校準讀者品味。交接正文路徑、使用者要求、回饋輸出路徑，以及存在時的品味檔案路徑（優先 library/taste.md，否則 library/method/taste_memory.md）。
-- [research](skills/research/SKILL.md)：可選的研究委派契約，作者也可直接查閱原文，不是預設依賴。
 
 子代理由宿主提供，本工具不模擬獨立 Agent。無子代理時可自審，但不能稱為獨立冷讀。Skills 不需全部預載。
 
