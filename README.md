@@ -30,7 +30,7 @@ workspace/                    # 進行中稿件、版本與回饋
 
 ## Agent Skills
 
-- [writing](skills/writing/SKILL.md)：作者自主取用正典、構思、寫作與修訂。範文選用；品味雷點不作為初稿指令。
+- [writing](skills/writing/SKILL.md)：作者自主取用正典、構思、寫作與修訂，內含按需讀取的戰鬥（[combat.md](skills/writing/references/combat.md)）與少女群像日常（[ensemble.md](skills/writing/references/ensemble.md)）工藝參考。範文選用；品味雷點不作為初稿指令。
 - [reading](skills/reading/SKILL.md)：在獨立上下文讀正文並校準讀者品味。交接正文路徑、使用者要求、回饋輸出路徑，以及存在時的品味檔案路徑（優先 library/taste.md，否則 library/method/taste_memory.md）。
 
 子代理由宿主提供，本工具不模擬獨立 Agent。無子代理時可自審，但不能稱為獨立冷讀。Skills 不需全部預載。
