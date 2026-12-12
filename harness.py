@@ -37,6 +37,81 @@ def source(repo, commit, path):
     return git(repo, 'show', commit + ':' + path).decode('utf-8').splitlines()
 
 
+def navigation(line):
+    """Recognize link lists and short cross-references, not prose with inline links."""
+    if '](' not in line:
+        return False
+    rest, count = re.subn(r'\[[^\]]+\]\([^)]+\)', '', line)
+    if not count:
+        return False
+    # Includes topic labels, 「另見」 and paired 「…見…；…見…」 references.
+    for part in rest.split('；'):
+        label = part.strip(' \t-+*·、。，,與')
+        if label and not re.fullmatch(r'[^。！？]{0,24}(?:見|：|:)', label):
+            return False
+    return True
+
+
+def matches(repo, commit, scope, query):
+    for path in paths(repo, commit, scope):
+        for n, line in enumerate(source(repo, commit, path), 1):
+            pos = line.casefold().find(query)
+            if pos < 0 and not (n == 1 and query in path.casefold()):
+                continue
+            start = max(0, pos - 60)
+            excerpt = ('…' if start else '') + line[start:start+240] + ('…' if len(line)>start+240 else '')
+            yield path, n, line, excerpt
+
+
+def search(a, commit):
+    query = a.query.casefold()
+    if not query.strip():
+        raise ValueError('query must not be empty')
+    hits = matches(a.canon, commit, scope_path(a.scope), query)
+    if a.order == 'path':  # Original streaming order and output.
+        count = 0
+        for path, n, _, excerpt in hits:
+            if count == a.limit:
+                print('... more matches; narrow --scope or increase --limit')
+                return
+            print(f'{path}:{n}: {excerpt}')
+            count += 1
+        if not count:
+            print('No literal matches; not evidence that canon is unset.')
+        return
+
+    files = {}
+    for path, n, line, excerpt in hits:
+        if navigation(line):
+            priority = 2
+        elif re.match(r'^ {0,3}#{1,6}\s', line):
+            priority = 0
+        else:
+            priority = 1
+        files.setdefault(path, []).append((priority, n, excerpt))
+    if not files:
+        print('No literal matches; not evidence that canon is unset.')
+        return
+
+    # One representative per file, including link-only files, before repeat hits.
+    ranked = []
+    for path, rows in files.items():
+        for turn, (priority, n, excerpt) in enumerate(sorted(rows)):
+            ranked.append((turn, priority, path, n, excerpt))
+    # Repeated links must not crowd out further text from another file.
+    ranked.sort(key=lambda row: (row[0] > 0 and row[1] == 2, row))
+    shown = ranked[:a.limit]
+    for _, priority, path, n, excerpt in sorted(shown, key=lambda row: row[1] == 2):
+        marker = '[nav] ' if priority == 2 else ''
+        print(f'{path}:{n}: {marker}{excerpt}')
+    if len(shown) < len(ranked):
+        covered = len({row[2] for row in shown})
+        remaining = len(ranked) - len(shown)
+        noun = 'match' if remaining == 1 else 'matches'
+        print(f'... {remaining} more {noun}; {covered}/{len(files)} files shown; '
+              f'narrow --scope or use --limit {len(ranked)}')
+
+
 def positive(value):
     n = int(value)
     if n < 1:
@@ -71,6 +146,8 @@ def main(argv=None):
     t.add_argument('--depth', type=positive, default=2); t.add_argument('--limit', type=positive, default=80)
     s = commands.add_parser('search'); s.add_argument('query'); s.add_argument('--scope', default='world')
     s.add_argument('--limit', type=positive, default=20)
+    s.add_argument('--order', choices=('files', 'path'), default='files',
+                   help='cover files first, or use original path and line order')
     r = commands.add_parser('read'); r.add_argument('path'); r.add_argument('--start', type=positive, default=1)
     r.add_argument('--lines', type=positive, default=100)
     w = groups.add_parser('workspace'); actions = w.add_subparsers(dest='cmd', required=True)
@@ -129,25 +206,7 @@ def main(argv=None):
             if len(entries) > a.limit:
                 print(f'... {len(entries)-a.limit} more; narrow scope or increase --limit')
         elif a.cmd == 'search':
-            query = a.query.casefold()
-            if not query.strip():
-                raise ValueError('query must not be empty')
-            count = 0
-            for p in paths(a.canon, commit, scope_path(a.scope)):
-                lines = source(a.canon, commit, p)
-                for i, line in enumerate(lines, 1):
-                    pos = line.casefold().find(query)
-                    if pos < 0 and not (i == 1 and query in p.casefold()):
-                        continue
-                    if count == a.limit:
-                        print('... more matches; narrow --scope or increase --limit')
-                        return 0
-                    start = max(0, pos - 60)
-                    excerpt = ('…' if start else '') + line[start:start+240] + ('…' if len(line)>start+240 else '')
-                    print(f'{p}:{i}: {excerpt}')
-                    count += 1
-            if count == 0:
-                print('No literal matches; not evidence that canon is unset.')
+            search(a, commit)
         else:
             p = scope_path(a.path)
             if p not in paths(a.canon, commit, p):

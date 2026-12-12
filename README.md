@@ -55,13 +55,17 @@ python harness.py workspace snapshot my-story draft.md v1.md
 | 命令 | 功能 |
 |---|---|
 | canon tree [scope] --depth N --limit N | 語義目錄探索，預設深度 2、80 筆 |
-| canon search QUERY --scope PATH --limit N | 字面搜尋，預設 20 筆，附行號 |
+| canon search QUERY --scope PATH --limit N --order files/path | 字面搜尋，預設跨檔顯示 20 筆，附行號 |
 | canon read PATH --start N --lines N | 讀取原文，預設 100 行 |
 | workspace new NAME | 建立稿件目錄，固定正典 commit |
 | workspace list | 列出作品與正典版本 |
 | workspace snapshot NAME SOURCE DESTINATION | 保存 Markdown 稿件版本，不覆寫 |
 
 全域參數放在命令之前。以 --canon PATH、--workspace PATH 或環境變數 WH_CANON、WH_WORKSPACE 指向其他專案；bootstrap 另接受 --library PATH 或 WH_LIBRARY。自訂路徑請使用相同環境變數或告知宿主。正典 Git repo 須有 world/ 目錄；檢索路徑可省略 world/。無字面命中不代表未設定。
+
+搜尋預設 `--order files`。掃完指定範圍後，每檔先取一筆，優先顯示命中的標題、其次正文，再逐輪補其他命中。只命中連結的檔案也參與首輪；推定為純導覽的結果排在顯示清單末尾，以 `[nav]` 標記。導覽用來找原文，不算另一份設定。
+
+若結果截斷，末行會列出剩餘筆數、已顯示檔數與完整列出的 `--limit`。可縮小 `--scope` 至單一檔案，或用 `canon read PATH --start N --lines N` 讀上下文。需要原始路徑、行號順序和未標記的輸出時，加 `--order path`。
 
 ## 測試
 
