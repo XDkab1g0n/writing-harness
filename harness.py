@@ -1,8 +1,11 @@
 """Small, read-only Git canon explorer and manuscript workspace CLI."""
 import argparse
+import datetime
 import os
 from pathlib import Path, PurePosixPath
 import re
+import shutil
+import stat
 import subprocess
 import sys
 
@@ -133,10 +136,257 @@ def within(root, name):
     return p
 
 
+def _chmod_retry(func, path, _exc):
+    os.chmod(path, stat.S_IWRITE)
+    func(path)
+
+
+def remove_tree(path):
+    """Delete a directory tree, clearing Windows read-only bits if needed."""
+    kw = {'onexc': _chmod_retry} if sys.version_info >= (3, 12) else {'onerror': _chmod_retry}
+    shutil.rmtree(path, **kw)
+
+
+def clean_cell(value, label, *, required=True):
+    text = value.strip()
+    if '\r' in text or '\n' in text:
+        raise ValueError(f'{label} must be single-line')
+    if required and not text:
+        raise ValueError(f'{label} must not be empty')
+    return text.replace('|', r'\|')
+
+
+def validate_title(value):
+    title = value.strip()
+    if (not title or title == 'README' or title.endswith('.md')
+            or '..' in title or any(c in title for c in '/\\:\r\n|')):
+        raise ValueError('invalid story title')
+    return title
+
+
+def archive_story(a):
+    """Normalize a finished draft into library/stories/ and prepend stories/README.md."""
+    if not a.library.is_dir():
+        raise ValueError(f'library directory not found: {a.library}; run bootstrap.py first')
+    root = within(a.workspace, slug(a.name))
+    if not (root / '.canon-ref').is_file():
+        raise ValueError('not an initialized story')
+    if Path(a.source).is_absolute() or '..' in Path(a.source).parts or a.source == '.canon-ref':
+        raise ValueError('use relative manuscript paths, not metadata')
+    src = within(root, a.source)
+    if src.suffix != '.md' or not src.is_file():
+        raise ValueError('archive requires an existing Markdown source file')
+
+    title = validate_title(a.title)
+    date_str = a.date or datetime.date.today().isoformat()
+    if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', date_str):
+        raise ValueError('date must use YYYY-MM-DD')
+    datetime.date.fromisoformat(date_str)
+    period = clean_cell(a.period, 'period', required=True)
+    summary = clean_cell(a.summary, 'summary', required=True)
+    note = clean_cell(a.note, 'note', required=False) or '待讀'
+
+    stories_dir = a.library / 'stories'
+    dst = within(stories_dir, f'{title}.md')
+    readme = stories_dir / 'README.md'
+    link_token = f']({title}.md)'
+
+    existing_readme = None
+    if readme.is_file():
+        existing_readme = readme.read_text(encoding='utf-8').replace('\r\n', '\n').replace('\r', '\n')
+    if not a.overwrite:
+        if dst.exists():
+            raise ValueError(f'story already archived: {dst.name}')
+        if existing_readme is not None and link_token in existing_readme:
+            raise ValueError(f'story already listed in stories/README.md: {title}')
+
+    text = src.read_text(encoding='utf-8-sig').replace('\r\n', '\n').replace('\r', '\n')
+    if not text.endswith('\n'):
+        text += '\n'
+
+    stories_dir.mkdir(parents=True, exist_ok=True)
+    with dst.open('wb' if a.overwrite else 'xb') as f:
+        f.write(text.encode('utf-8'))
+
+    row = f'| {date_str} | [〈{title}〉]({title}.md) | {period}｜{summary} | {note} |'
+    if existing_readme is None:
+        new_readme = '\n'.join([
+            '# 作品總目（新 → 舊）',
+            '',
+            '| 日期 | 篇名 | 時期與視角／核心發展 | 讀者評價與備註 |',
+            '|---|---|---|---|',
+            row,
+        ]) + '\n'
+    else:
+        lines = existing_readme.splitlines()
+        replaced = False
+        if a.overwrite:
+            for i, line in enumerate(lines):
+                if line.lstrip().startswith('|') and link_token in line:
+                    lines[i] = row
+                    replaced = True
+                    break
+        if not replaced:
+            sep = next((i for i, line in enumerate(lines) if re.match(r'^\|\s*-+', line)), None)
+            if sep is None:
+                raise ValueError('stories/README.md is missing a Markdown table separator')
+            lines.insert(sep + 1, row)
+        new_readme = '\n'.join(lines) + '\n'
+
+    readme.write_bytes(new_readme.encode('utf-8'))
+    print(f'archived\t{dst}')
+    print(f'catalog\t{readme}')
+
+
+def check_library(a):
+    """Validate encoding, story catalog sync, taste length, and example line ranges."""
+    if not a.library.is_dir():
+        raise ValueError(f'library directory not found: {a.library}')
+    lib_root = a.library.resolve()
+    errors = []
+    md_files = sorted(p for p in a.library.rglob('*.md') if '.git' not in p.parts)
+
+    for md in md_files:
+        rel = md.relative_to(a.library).as_posix()
+        raw = md.read_bytes()
+        if raw.startswith(b'\xef\xbb\xbf'):
+            errors.append(f'{rel}: UTF-8 BOM is not allowed')
+        if b'\r' in raw:
+            errors.append(f'{rel}: CR/CRLF line endings are not allowed')
+        try:
+            raw.decode('utf-8')
+        except UnicodeDecodeError:
+            errors.append(f'{rel}: invalid UTF-8')
+
+    stories_dir = a.library / 'stories'
+    if stories_dir.is_dir():
+        actual = sorted(p.name for p in stories_dir.iterdir()
+                        if p.is_file() and p.suffix == '.md' and p.name != 'README.md')
+        s_readme = stories_dir / 'README.md'
+        if not s_readme.is_file():
+            errors.append('stories/README.md is missing')
+        else:
+            links = re.findall(r'\]\(([^)#]+\.md)\)', s_readme.read_text(encoding='utf-8', errors='replace'))
+            seen = set()
+            dups = sorted({x for x in links if x in seen or seen.add(x)})
+            if dups:
+                errors.append(f'stories/README.md has duplicate links: {", ".join(dups)}')
+            missing = sorted(set(actual) - set(links))
+            extra = sorted(set(links) - set(actual))
+            if missing:
+                errors.append(f'stories/README.md missing entries: {", ".join(missing)}')
+            if extra:
+                errors.append(f'stories/README.md broken links: {", ".join(extra)}')
+
+    taste = a.library / 'taste.md'
+    if taste.is_file():
+        count = len(taste.read_text(encoding='utf-8', errors='replace').splitlines())
+        if count > 50:
+            errors.append(f'taste.md exceeds 50 lines ({count})')
+
+    ex_dir = a.library / 'examples'
+    ex_readme = ex_dir / 'README.md'
+    if ex_readme.is_file():
+        ex_lines = ex_readme.read_text(encoding='utf-8', errors='replace').splitlines()
+        current_file = None
+        for idx, line in enumerate(ex_lines, 1):
+            for rel_link in re.findall(r'\]\(([^)#]+\.md)(?:#[^)]*)?\)', line):
+                target = (ex_dir / rel_link).resolve()
+                if not target.is_relative_to(lib_root) or not target.is_file():
+                    errors.append(f'examples/README.md:{idx}: broken link {rel_link}')
+            hdr = re.match(r'^#{1,6}\s+.*\]\(([^)#]+\.md)\)', line)
+            if hdr:
+                current_file = hdr.group(1)
+            m = re.search(r'`([^`]+)`（`L(\d+)[–-]L(\d+)`）', line)
+            if m:
+                title, start, end = m.group(1), int(m.group(2)), int(m.group(3))
+                if not current_file:
+                    errors.append(f'examples/README.md:{idx}: missing section file for {title}')
+                    continue
+                target = (ex_dir / current_file).resolve()
+                if not target.is_file():
+                    continue
+                t_lines = target.read_text(encoding='utf-8', errors='replace').splitlines()
+                if start < 1 or end < start or end > len(t_lines):
+                    errors.append(f'examples/README.md:{idx}: invalid line range L{start}-L{end} for {current_file}')
+                    continue
+                if t_lines[start - 1] != f'### {title}':
+                    errors.append(f'examples/README.md:{idx}: {current_file}:{start} does not match "### {title}"')
+                if not t_lines[end - 1].strip():
+                    errors.append(f'examples/README.md:{idx}: {current_file}:{end} is blank')
+                next_line = next((l for l in t_lines[end:] if l.strip() and l.strip() != '---'), None)
+                if next_line is not None and not next_line.startswith('### '):
+                    errors.append(f'examples/README.md:{idx}: {current_file}:{end} does not reach end of section')
+
+    if errors:
+        for err in errors:
+            print(f'error: {err}', file=sys.stderr)
+        return 1
+    print(f'OK: {len(md_files)} markdown files checked')
+    return 0
+
+
+def repo_status(path, *, fetch=False):
+    """Return (head, sync, tree) for a repo directory without mutating worktree."""
+    if not path.exists():
+        return ('missing', '-', 'missing')
+    probe = subprocess.run(['git', '--no-pager', '-C', str(path), 'rev-parse', '--is-inside-work-tree'],
+                           capture_output=True)
+    if probe.returncode or probe.stdout.decode('utf-8', 'replace').strip() != 'true':
+        return ('local-only', '-', 'local')
+    head = git(path, 'rev-parse', '--short', 'HEAD').decode().strip()
+    tree = 'dirty' if git(path, 'status', '--porcelain').strip() else 'clean'
+    up = subprocess.run(['git', '--no-pager', '-C', str(path), 'rev-parse', '--abbrev-ref',
+                         '--symbolic-full-name', '@{u}'], capture_output=True)
+    if up.returncode:
+        sym = subprocess.run(['git', '--no-pager', '-C', str(path), 'symbolic-ref', '-q', 'HEAD'],
+                             capture_output=True)
+        return (head, 'no-upstream' if sym.returncode == 0 else 'detached', tree)
+    if fetch:
+        fr = subprocess.run(['git', '--no-pager', '-C', str(path), 'fetch', '--quiet'], capture_output=True)
+        if fr.returncode:
+            return (head, 'fetch-failed', tree)
+    ahead, behind = map(int, git(path, 'rev-list', '--left-right', '--count', 'HEAD...@{u}').decode().split())
+    if ahead == 0 and behind == 0:
+        sync = 'up-to-date'
+    elif ahead > 0 and behind == 0:
+        sync = f'ahead {ahead}'
+    elif ahead == 0:
+        sync = f'behind {behind}'
+    else:
+        sync = f'diverged +{ahead}/-{behind}'
+    return (head, sync, tree)
+
+
+def status_cmd(a):
+    canon_head, canon_sync, canon_tree = repo_status(a.canon, fetch=a.fetch)
+    if canon_sync in ('missing', 'local-only'):
+        raise ValueError(f'canon is not a Git repository: {a.canon}')
+    print('canon', canon_head, canon_sync, canon_tree, sep='\t')
+    lib_ok = True
+    if a.library.exists():
+        lib_head, lib_sync, lib_tree = repo_status(a.library, fetch=a.fetch)
+        print('library', lib_head, lib_sync, lib_tree, sep='\t')
+        if lib_sync != 'local-only':
+            lib_ok = (lib_sync == 'up-to-date' and lib_tree == 'clean')
+    else:
+        print('library', '-', 'not-configured', '-', sep='\t')
+    stories = 0
+    if a.workspace.is_dir():
+        stories = sum(1 for p in a.workspace.iterdir()
+                      if p.is_dir() and not p.is_symlink() and (p / '.canon-ref').is_file())
+    print('workspace', f'{stories} stories', sep='\t')
+    if a.fetch and (canon_sync != 'up-to-date' or canon_tree != 'clean' or not lib_ok):
+        print('error: repository is not clean and synced with upstream', file=sys.stderr)
+        return 1
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--canon', default=os.getenv('WH_CANON', 'canon'), type=Path)
     parser.add_argument('--workspace', default=os.getenv('WH_WORKSPACE', 'workspace'), type=Path)
+    parser.add_argument('--library', default=os.getenv('WH_LIBRARY', 'library'), type=Path)
     parser.add_argument('--ref', help='Git commit, branch or tag (default HEAD; story pin if selected)')
     parser.add_argument('--story', help='use this workspace story’s pinned canon commit')
     groups = parser.add_subparsers(dest='group', required=True)
@@ -154,8 +404,22 @@ def main(argv=None):
     n = actions.add_parser('new'); n.add_argument('name')
     actions.add_parser('list')
     z = actions.add_parser('snapshot'); z.add_argument('name'); z.add_argument('source'); z.add_argument('destination')
+    cl = actions.add_parser('clean'); cl.add_argument('name')
+    l = groups.add_parser('library'); l_actions = l.add_subparsers(dest='cmd', required=True)
+    ar = l_actions.add_parser('archive'); ar.add_argument('name'); ar.add_argument('source'); ar.add_argument('title')
+    ar.add_argument('--period', required=True); ar.add_argument('--summary', required=True)
+    ar.add_argument('--note', default='待讀'); ar.add_argument('--date'); ar.add_argument('--overwrite', action='store_true')
+    l_actions.add_parser('check')
+    st = groups.add_parser('status'); st.add_argument('--fetch', action='store_true')
     a = parser.parse_args(argv)
     try:
+        if a.group == 'status':
+            return status_cmd(a)
+        if a.group == 'library':
+            if a.cmd == 'archive':
+                archive_story(a)
+                return 0
+            return check_library(a)
         if a.group == 'workspace':
             if a.cmd == 'list':
                 if a.workspace.exists():
@@ -169,6 +433,11 @@ def main(argv=None):
                 root.mkdir(parents=True, exist_ok=False)
                 (root / '.canon-ref').write_text(commit + '\n', encoding='utf-8')
                 print(root, commit, sep='\t')
+            elif a.cmd == 'clean':
+                if not (root / '.canon-ref').is_file():
+                    raise ValueError('not an initialized story')
+                remove_tree(root)
+                print(f'removed\t{root}')
             else:
                 if not (root / '.canon-ref').is_file():
                     raise ValueError('not an initialized story')

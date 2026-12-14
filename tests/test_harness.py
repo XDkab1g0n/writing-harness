@@ -14,6 +14,7 @@ class HarnessTests(unittest.TestCase):
         self.repo = Path(self.tmp.name) / 'canon'
         self.repo.mkdir()
         self.work = Path(self.tmp.name) / 'work'
+        self.lib = Path(self.tmp.name) / 'library'
         self.git('init', '-q')
         self.git('config', 'user.email', 'test@example.invalid')
         self.git('config', 'user.name', 'Test')
@@ -29,7 +30,8 @@ class HarnessTests(unittest.TestCase):
     def call(self, *args):
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            rc = main(['--canon', str(self.repo), '--workspace', str(self.work), *args])
+            rc = main(['--canon', str(self.repo), '--workspace', str(self.work),
+                       '--library', str(self.lib), *args])
         return rc, out.getvalue(), err.getvalue()
 
     def test_tree(self):
@@ -134,3 +136,129 @@ class HarnessTests(unittest.TestCase):
 
     def test_invalid_ref(self):
         self.assertEqual(self.call('--ref', 'no-such-ref', 'canon', 'tree')[0], 1)
+
+    def test_workspace_clean(self):
+        self.assertEqual(self.call('workspace', 'new', 'story')[0], 0)
+        (self.work / 'story/draft.md').write_text('x', encoding='utf-8')
+        self.assertEqual(self.call('workspace', 'clean', 'story')[0], 0)
+        self.assertFalse((self.work / 'story').exists())
+        self.assertEqual(self.call('workspace', 'clean', 'story')[0], 1)
+        self.assertEqual(self.call('workspace', 'clean', '../work')[0], 1)
+
+    def test_library_archive(self):
+        self.assertEqual(self.call('workspace', 'new', 'story')[0], 0)
+        draft = self.work / 'story/draft.md'
+        draft.write_bytes('\ufeff# 第一篇\r\n正文第一行\r\n第二行'.encode('utf-8'))
+        self.assertEqual(self.call('library', 'archive', 'story', 'draft.md', '第一篇',
+                                   '--period', '18歲', '--summary', 'A|B', '--note', '好讀',
+                                   '--date', '2026-12-15')[0], 1)
+        self.lib.mkdir()
+        rc, out, _ = self.call('library', 'archive', 'story', 'draft.md', '第一篇',
+                               '--period', '18歲', '--summary', 'A|B', '--note', '好讀',
+                               '--date', '2026-12-15')
+        self.assertEqual(rc, 0)
+        self.assertIn('archived\t', out)
+        saved = (self.lib / 'stories/第一篇.md').read_bytes()
+        self.assertFalse(saved.startswith(b'\xef\xbb\xbf'))
+        self.assertNotIn(b'\r', saved)
+        self.assertTrue(saved.endswith(b'\n'))
+        catalog = (self.lib / 'stories/README.md').read_text(encoding='utf-8')
+        self.assertIn(r'| 2026-12-15 | [〈第一篇〉](第一篇.md) | 18歲｜A\|B | 好讀 |', catalog)
+
+        self.assertEqual(self.call('library', 'archive', 'story', 'draft.md', '第一篇',
+                                   '--period', '18歲', '--summary', 'X')[0], 1)
+        self.assertEqual(self.call('library', 'archive', 'story', 'draft.md', '第一篇',
+                                   '--period', '18歲', '--summary', '更新', '--note', 'S級',
+                                   '--date', '2026-12-15', '--overwrite')[0], 0)
+        catalog2 = (self.lib / 'stories/README.md').read_text(encoding='utf-8')
+        self.assertEqual(catalog2.count('](第一篇.md)'), 1)
+        self.assertIn('| S級 |', catalog2)
+
+        self.assertEqual(self.call('library', 'archive', 'story', 'draft.md', '第二篇',
+                                   '--period', '18歲', '--summary', '新作', '--date', '2026-12-16')[0], 0)
+        catalog3 = (self.lib / 'stories/README.md').read_text(encoding='utf-8')
+        self.assertLess(catalog3.index('第二篇.md'), catalog3.index('第一篇.md'))
+        for bad in ('README', 'a.md', 'a/b', 'a|b'):
+            self.assertEqual(self.call('library', 'archive', 'story', 'draft.md', bad,
+                                       '--period', '18歲', '--summary', 'bad')[0], 1)
+
+    def test_library_check(self):
+        (self.lib / 'stories').mkdir(parents=True)
+        (self.lib / 'examples').mkdir(parents=True)
+        (self.lib / 'taste.md').write_text('# Taste\n- 喜歡節奏\n', encoding='utf-8', newline='\n')
+        (self.lib / 'stories/a.md').write_text('# A\n正文\n', encoding='utf-8', newline='\n')
+        (self.lib / 'stories/README.md').write_text(
+            '| 日期 | 篇名 | 時期 | 備註 |\n|---|---|---|---|\n| 2026-12-15 | [〈A〉](a.md) | 18歲 | 好 |\n',
+            encoding='utf-8', newline='\n',
+        )
+        (self.lib / 'examples/combat.md').write_text(
+            '# 戰鬥\n\n### 01｜示範\n\n正文\n\n> **選評**｜好。\n',
+            encoding='utf-8', newline='\n',
+        )
+        (self.lib / 'examples/README.md').write_text(
+            '# 導覽\n\n### 戰鬥｜[combat.md](combat.md)\n- `01｜示範`（`L3–L7`）：描述\n',
+            encoding='utf-8', newline='\n',
+        )
+        self.assertEqual(self.call('library', 'check')[0], 0)
+
+        (self.lib / 'stories/b.md').write_text('# B\n', encoding='utf-8', newline='\n')
+        self.assertEqual(self.call('library', 'check')[0], 1)
+        (self.lib / 'stories/b.md').unlink()
+
+        (self.lib / 'taste.md').write_text('x\n' * 51, encoding='utf-8', newline='\n')
+        self.assertEqual(self.call('library', 'check')[0], 1)
+        (self.lib / 'taste.md').write_text('# Taste\n', encoding='utf-8', newline='\n')
+
+        (self.lib / 'taste.md').write_bytes(b'# Taste\r\n')
+        self.assertEqual(self.call('library', 'check')[0], 1)
+        (self.lib / 'taste.md').write_bytes(b'# Taste\n')
+
+        (self.lib / 'examples/README.md').write_text(
+            '# 導覽\n\n### 戰鬥｜[combat.md](combat.md)\n- `01｜示範`（`L3–L5`）：少截了\n',
+            encoding='utf-8', newline='\n',
+        )
+        self.assertEqual(self.call('library', 'check')[0], 1)
+
+    def test_status_sync(self):
+        canon_wc = Path(self.tmp.name) / 'canon_wc'
+        lib_src = Path(self.tmp.name) / 'lib_src'
+        lib_wc = Path(self.tmp.name) / 'lib_wc'
+        lib_src.mkdir()
+        subprocess.check_call(['git', '-C', str(lib_src), 'init', '-q'])
+        subprocess.check_call(['git', '-C', str(lib_src), 'config', 'user.email', 't@e.invalid'])
+        subprocess.check_call(['git', '-C', str(lib_src), 'config', 'user.name', 'T'])
+        (lib_src / 'taste.md').write_text('# Taste\n', encoding='utf-8')
+        subprocess.check_call(['git', '-C', str(lib_src), 'add', '.'])
+        subprocess.check_call(['git', '-C', str(lib_src), 'commit', '-qm', 'init'])
+        subprocess.check_call(['git', 'clone', '-q', str(self.repo), str(canon_wc)])
+        subprocess.check_call(['git', 'clone', '-q', str(lib_src), str(lib_wc)])
+
+        def run_status(*extra):
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                rc = main(['--canon', str(canon_wc), '--workspace', str(self.work),
+                           '--library', str(lib_wc), 'status', *extra])
+            return rc, out.getvalue(), err.getvalue()
+
+        rc, out, _ = run_status('--fetch')
+        self.assertEqual(rc, 0)
+        self.assertIn('up-to-date\tclean', out)
+
+        (lib_wc / 'untracked.md').write_text('x', encoding='utf-8')
+        self.assertEqual(run_status()[0], 0)
+        self.assertEqual(run_status('--fetch')[0], 1)
+        (lib_wc / 'untracked.md').unlink()
+
+        (lib_wc / 'taste.md').write_text('# Edited\n', encoding='utf-8')
+        subprocess.check_call(['git', '-C', str(lib_wc), 'config', 'user.email', 't@e.invalid'])
+        subprocess.check_call(['git', '-C', str(lib_wc), 'config', 'user.name', 'T'])
+        subprocess.check_call(['git', '-C', str(lib_wc), 'commit', '-qam', 'local'])
+        rc, out, _ = run_status('--fetch')
+        self.assertEqual(rc, 1)
+        self.assertIn('ahead 1', out)
+
+        self.file.write_text('# 上游更新\n', encoding='utf-8')
+        self.git('commit', '-qam', 'upstream')
+        rc, out, _ = run_status('--fetch')
+        self.assertEqual(rc, 1)
+        self.assertIn('behind 1', out)

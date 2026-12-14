@@ -18,9 +18,12 @@ class BootstrapTests(unittest.TestCase):
         self.work = self.root / 'workspace'
         self.canon_src = self.fixture('canon-source', {'world/profile.md': '角色'})
         self.library_src = self.fixture('library-source', {
-            'method/taste_memory.md': '讀者回饋', 'stories/story.md': '佳作',
-            'examples/scene.md': '範文', 'method/idea_log.md': '紀錄',
-            'world/obsolete.md': '舊正典', 'method/WORKFLOW.md': '舊流程'})
+            'README.md': '# Library',
+            'taste.md': '# Taste\n',
+            'stories/README.md': '| 日期 | 篇名 | 時期 | 備註 |\n|---|---|---|---|\n| 2026-12-15 | [〈佳作〉](story.md) | 18歲 | 好 |\n',
+            'stories/story.md': '佳作\n',
+            'examples/README.md': '# Examples\n',
+            'examples/scene.md': '範文\n'})
 
     def fixture(self, name, files):
         path = self.root / name
@@ -52,16 +55,30 @@ class BootstrapTests(unittest.TestCase):
         self.assertEqual(self.call(), 0)
         self.assertEqual(f.read_text(encoding='utf-8'), 'local edit')
 
-    def test_legacy_library_sparse_checkout(self):
+    def test_library_full_clone_and_idempotence(self):
         self.assertEqual(self.call('--canon-url', self.canon_src, '--library-url', self.library_src), 0)
-        for p in ['method/taste_memory.md', 'method/idea_log.md', 'stories/story.md', 'examples/scene.md']:
+        for p in ['README.md', 'taste.md', 'stories/README.md', 'stories/story.md',
+                  'examples/README.md', 'examples/scene.md']:
             self.assertTrue((self.library / p).is_file(), p)
-        for p in ['world/obsolete.md', 'method/WORKFLOW.md']:
-            self.assertFalse((self.library / p).exists(), p)
-        taste = self.library / 'method/taste_memory.md'
-        taste.write_text('new reader feedback', encoding='utf-8')
+        self.assertFalse((self.library / '.git/info/sparse-checkout').exists())
+        taste = self.library / 'taste.md'
+        taste.write_text('new reader feedback\n', encoding='utf-8')
         self.assertEqual(self.call('--library-url', self.library_src), 0)
-        self.assertEqual(taste.read_text(encoding='utf-8'), 'new reader feedback')
+        self.assertEqual(taste.read_text(encoding='utf-8'), 'new reader feedback\n')
+
+    def test_bootstrap_fetch_sync_check(self):
+        self.assertEqual(self.call('--canon-url', self.canon_src, '--library-url', self.library_src, '--fetch'), 0)
+        (self.library / 'taste.md').write_text('dirty\n', encoding='utf-8')
+        self.assertEqual(self.call('--fetch'), 1)
+        subprocess.check_call(['git', '-C', str(self.library), 'checkout', '--', 'taste.md'])
+        self.assertEqual(self.call('--fetch'), 0)
+        src_path = Path(self.canon_src.removeprefix('file:///'))
+        if not src_path.exists():
+            src_path = self.root / 'canon-source'
+        (src_path / 'world/new.md').write_text('update', encoding='utf-8')
+        subprocess.check_call(['git', '-C', str(src_path), 'add', '.'])
+        subprocess.check_call(['git', '-C', str(src_path), 'commit', '-qm', 'upstream'])
+        self.assertEqual(self.call('--fetch'), 1)
 
     def test_invalid_canon_does_not_leave_clone(self):
         self.assertEqual(self.call('--canon-url', self.fixture('invalid-source', {'README.md': 'no canon'})), 1)
