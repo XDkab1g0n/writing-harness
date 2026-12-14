@@ -127,7 +127,7 @@ class HarnessTests(unittest.TestCase):
         draft = self.work / 'story/draft.md'
         draft.write_text('正文', encoding='utf-8')
         self.assertEqual(self.call('workspace', 'snapshot', 'story', 'draft.md', 'v1.md')[0], 0)
-        self.assertEqual((draft.parent / 'v1.md').read_text(), '正文')
+        self.assertEqual((draft.parent / 'v1.md').read_text(encoding='utf-8'), '正文')
         self.assertEqual(self.call('workspace', 'snapshot', 'story', 'draft.md', 'v1.md')[0], 1)
         self.assertEqual(self.call('workspace', 'snapshot', 'story', 'draft.md', '../escape.md')[0], 1)
         self.assertIn('story', self.call('workspace', 'list')[1])

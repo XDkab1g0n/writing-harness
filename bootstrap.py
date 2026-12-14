@@ -13,7 +13,7 @@ LIBRARY_PATHS = ('/taste.md', '/method/taste_memory.md', '/method/idea_log.md',
 
 def git(*args):
     return subprocess.check_output(['git', *map(str, args)],
-                                   stderr=subprocess.PIPE, text=True).strip()
+                                   stderr=subprocess.PIPE, text=True, encoding='utf-8').strip()
 
 
 def checkout(url, target, *, library=False):

@@ -161,7 +161,7 @@ def main(argv=None):
                 if a.workspace.exists():
                     for p in sorted(a.workspace.iterdir()):
                         if p.is_dir() and not p.is_symlink() and (p / '.canon-ref').is_file():
-                            print(p.name, (p / '.canon-ref').read_text().strip(), sep='\t')
+                            print(p.name, (p / '.canon-ref').read_text(encoding='utf-8').strip(), sep='\t')
                 return 0
             root = within(a.workspace, slug(a.name))
             if a.cmd == 'new':
@@ -187,7 +187,7 @@ def main(argv=None):
         if a.story:
             if ref:
                 raise ValueError('choose --story or --ref, not both')
-            ref = (within(a.workspace, slug(a.story)) / '.canon-ref').read_text().strip()
+            ref = (within(a.workspace, slug(a.story)) / '.canon-ref').read_text(encoding='utf-8').strip()
         commit = resolve(a.canon, ref or 'HEAD')
         print('canon@' + commit, file=sys.stderr)
         if a.cmd == 'tree':

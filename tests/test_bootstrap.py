@@ -50,7 +50,7 @@ class BootstrapTests(unittest.TestCase):
         f = self.canon / 'world/profile.md'
         f.write_text('local edit', encoding='utf-8')
         self.assertEqual(self.call(), 0)
-        self.assertEqual(f.read_text(), 'local edit')
+        self.assertEqual(f.read_text(encoding='utf-8'), 'local edit')
 
     def test_legacy_library_sparse_checkout(self):
         self.assertEqual(self.call('--canon-url', self.canon_src, '--library-url', self.library_src), 0)
@@ -61,7 +61,7 @@ class BootstrapTests(unittest.TestCase):
         taste = self.library / 'method/taste_memory.md'
         taste.write_text('new reader feedback', encoding='utf-8')
         self.assertEqual(self.call('--library-url', self.library_src), 0)
-        self.assertEqual(taste.read_text(), 'new reader feedback')
+        self.assertEqual(taste.read_text(encoding='utf-8'), 'new reader feedback')
 
     def test_invalid_canon_does_not_leave_clone(self):
         self.assertEqual(self.call('--canon-url', self.fixture('invalid-source', {'README.md': 'no canon'})), 1)
@@ -72,7 +72,7 @@ class BootstrapTests(unittest.TestCase):
         self.library.mkdir()
         (self.library / 'taste.md').write_text('品味', encoding='utf-8')
         self.assertEqual(self.call('--canon-url', self.canon_src), 0)
-        self.assertEqual((self.library / 'taste.md').read_text(), '品味')
+        self.assertEqual((self.library / 'taste.md').read_text(encoding='utf-8'), '品味')
 
     def test_missing_canon_and_overlapping_roots(self):
         self.assertEqual(self.call(), 1)
