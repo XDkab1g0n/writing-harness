@@ -16,10 +16,6 @@ BOOK_LINK_RE = re.compile(r'《[^》]*(?:\.md|/)[^》]*》')
 MD_LINK_RE = re.compile(r'\[[^\]]+\]\([^)]+\)')
 EXAMPLE_ITEM_RE = re.compile(r'`([^`]+)`[（(]`L(\d+)[–-]L(\d+)`[）)](?:[：:]\s*(.*))?')
 STORY_COUNT_RE = re.compile(r'(收錄全部\s*)\d+(\s*篇)')
-TIMESTAMP_RE = re.compile(
-    r'(?:[零一二兩三四五六七八九十廿\d]{1,3}點[零一二三四五六七八九十\d]{1,3}分|\b(?:[01]?\d|2[0-3]):[0-5]\d\b)'
-)
-CLICHE_RE = re.compile(r'(?:恐怖|驚人|不可思議|令人震驚|難以置信|宛如鬼魅)')
 BAD_TITLE_CHARS = set('/\\:\r\n|)#[]*?<>"')
 
 
@@ -595,47 +591,6 @@ def check_library(a):
     return 0
 
 
-def workspace_check(a):
-    """Run deterministic advisory checks on a draft inside a story workspace."""
-    root = within(a.workspace, slug(a.name))
-    if not (root / '.canon-ref').is_file():
-        raise ValueError('not an initialized story')
-    if Path(a.source).is_absolute() or '..' in Path(a.source).parts or a.source == '.canon-ref':
-        raise ValueError('use relative manuscript paths, not metadata')
-    src = within(root, a.source)
-    if src.suffix != '.md' or not src.is_file():
-        raise ValueError('check requires an existing Markdown source file')
-
-    raw = src.read_bytes()
-    warnings = []
-    if raw.startswith(b'\xef\xbb\xbf'):
-        warnings.append('encoding\tUTF-8 BOM detected')
-    if b'\r' in raw:
-        warnings.append('encoding\tCR/CRLF line endings detected')
-
-    text = raw.decode('utf-8-sig')
-    lines = text.splitlines()
-    cjk_chars = len(re.findall(r'[\u4e00-\u9fff]', text))
-    paragraphs = sum(1 for l in lines if l.strip())
-    print(f'stats\t{cjk_chars} CJK chars\t{len(lines)} lines\t{paragraphs} paragraphs')
-
-    for n, line in enumerate(lines, 1):
-        m_ts = TIMESTAMP_RE.search(line)
-        if m_ts:
-            warnings.append(f'timestamp\tL{n}: {_excerpt(line, m_ts.start())}')
-        m_cl = CLICHE_RE.search(line)
-        if m_cl:
-            warnings.append(f'cliche\tL{n}: {_excerpt(line, m_cl.start())}')
-
-    for w in warnings:
-        print(f'warn\t{w}')
-    if not warnings:
-        print('OK: 0 advisory warnings')
-        return 0
-    print(f'WARN: {len(warnings)} advisory warning(s)')
-    return 1 if a.strict else 0
-
-
 def repo_status(path, *, fetch=False):
     """Return (head, sync, tree) for a repo directory without mutating worktree."""
     if not path.exists():
@@ -854,8 +809,6 @@ def main(argv=None):
     z = actions.add_parser('snapshot', parents=[common_sub])
     z.add_argument('name'); z.add_argument('source'); z.add_argument('destination')
     cl = actions.add_parser('clean', parents=[common_sub]); cl.add_argument('name')
-    wc = actions.add_parser('check', parents=[common_sub])
-    wc.add_argument('name'); wc.add_argument('source'); wc.add_argument('--strict', action='store_true')
 
     l = groups.add_parser('library', parents=[common_sub])
     l_actions = l.add_subparsers(dest='cmd', required=True)
@@ -895,8 +848,6 @@ def main(argv=None):
                         if p.is_dir() and not p.is_symlink() and (p / '.canon-ref').is_file():
                             print(p.name, (p / '.canon-ref').read_text(encoding='utf-8').strip(), sep='\t')
                 return 0
-            if a.cmd == 'check':
-                return workspace_check(a)
             root = within(a.workspace, slug(a.name))
             if a.cmd == 'new':
                 commit = resolve(a.canon, a.ref or 'HEAD')

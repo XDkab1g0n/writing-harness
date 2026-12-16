@@ -365,21 +365,18 @@ class HarnessTests(unittest.TestCase):
         self.assertEqual(rc2, 0)
         self.assertIn('愛吃布丁', out2)
 
-    def test_workspace_check(self):
-        self.assertEqual(self.call('workspace', 'new', 'chk')[0], 0)
-        draft = self.work / 'chk/draft.md'
-        draft.write_text('# 測試\n零點三十二分，現場一片狼藉。\n恐怖的威力。\n', encoding='utf-8', newline='\n')
-        rc, out, _ = self.call('workspace', 'check', 'chk', 'draft.md')
-        self.assertEqual(rc, 0)
-        self.assertIn('warn\ttimestamp\tL2:', out)
-        self.assertIn('warn\tcliche\tL3:', out)
-        self.assertEqual(self.call('workspace', 'check', 'chk', 'draft.md', '--strict')[0], 1)
-
-        clean = self.work / 'chk/clean.md'
-        clean.write_text('# 乾淨\n鐵門被踹歪。\n', encoding='utf-8', newline='\n')
-        rc2, out2, _ = self.call('workspace', 'check', 'chk', 'clean.md', '--strict')
-        self.assertEqual(rc2, 0)
-        self.assertIn('OK: 0 advisory warnings', out2)
+    def test_manuscript_wording_preserved(self):
+        self.assertEqual(self.call('workspace', 'new', 'wording')[0], 0)
+        draft = self.work / 'wording/draft.md'
+        body = '# 測試\n零點三十二分，現場一片狼藉。\n恐怖的威力。\n'
+        draft.write_bytes(body.encode('utf-8'))
+        self.assertEqual(self.call('workspace', 'snapshot', 'wording', 'draft.md', 'v1.md')[0], 0)
+        self.assertEqual((self.work / 'wording/v1.md').read_bytes(), body.encode('utf-8'))
+        self.lib.mkdir()
+        self.assertEqual(self.call('library', 'archive', 'wording', 'draft.md', '測試',
+                                   '--period', '18歲', '--summary', '測試')[0], 0)
+        self.assertEqual((self.lib / 'stories/測試.md').read_bytes(), body.encode('utf-8'))
+        self.assertEqual(self.call('library', 'check')[0], 0)
 
     def test_library_example_and_note(self):
         (self.lib / 'stories').mkdir(parents=True)

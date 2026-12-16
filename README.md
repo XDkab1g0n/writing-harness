@@ -52,7 +52,6 @@ python harness.py canon search "銀色幽靈 假釋" --exclude history --story m
 python harness.py canon outline characters/sakuya-yukina/equipment/zero-night.md --story my-story
 python harness.py canon read characters/navigator/profile.md --section 能力 --story my-story
 python harness.py library example 熱牛奶
-python harness.py workspace check my-story draft.md
 python harness.py workspace snapshot my-story draft.md v1.md
 python harness.py library archive my-story draft.md 篇名 --period "18 歲現在篇" --summary "故事摘要"
 python harness.py library note 篇名 --note "讀者評語"
@@ -70,7 +69,6 @@ python harness.py library check
 | canon read PATH... [--start N --lines N \| --section QUERY] | 批次讀取正典原文或指定章節，預設 100 行（剩 ≤15 行自動補齊） |
 | workspace new NAME | 建立稿件目錄，固定正典 commit |
 | workspace list | 列出作品與正典版本 |
-| workspace check NAME SOURCE [--strict] | 掃描編碼、字數統計與時間戳／空洞套語提醒 |
 | workspace snapshot NAME SOURCE DESTINATION | 保存 Markdown 稿件版本，不覆寫 |
 | workspace clean NAME | 安全清除已完成的工作區目錄 |
 | library archive NAME SOURCE TITLE --period P --summary S [--note N] | 正規化寫入 `stories/` 並置頂更新 `stories/README.md` |
