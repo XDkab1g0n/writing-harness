@@ -6,7 +6,7 @@ import subprocess
 import sys
 import tempfile
 
-from harness import repo_status
+from harness import default_root, repo_status
 
 
 def git(*args):
@@ -40,9 +40,9 @@ def validate_canon(path):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--canon', type=Path, default=os.getenv('WH_CANON', 'canon'))
-    parser.add_argument('--workspace', type=Path, default=os.getenv('WH_WORKSPACE', 'workspace'))
-    parser.add_argument('--library', type=Path, default=os.getenv('WH_LIBRARY', 'library'))
+    parser.add_argument('--canon', type=Path, default=default_root('WH_CANON', 'canon'))
+    parser.add_argument('--workspace', type=Path, default=default_root('WH_WORKSPACE', 'workspace'))
+    parser.add_argument('--library', type=Path, default=default_root('WH_LIBRARY', 'library'))
     parser.add_argument('--canon-url')
     parser.add_argument('--library-url', help='optional project taste and story repository')
     parser.add_argument('--fetch', action='store_true', help='fetch remotes and verify local repos match upstream')

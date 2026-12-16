@@ -95,3 +95,8 @@ class BootstrapTests(unittest.TestCase):
         self.assertEqual(self.call(), 1)
         self.assertEqual(self.call('--canon-url', self.canon_src, '--library', str(self.canon / 'library')), 1)
         self.assertFalse(self.canon.exists())
+
+    def test_local_library_with_fetch(self):
+        self.library.mkdir()
+        (self.library / 'taste.md').write_text('品味', encoding='utf-8')
+        self.assertEqual(self.call('--canon-url', self.canon_src, '--fetch'), 0)

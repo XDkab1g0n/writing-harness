@@ -262,3 +262,208 @@ class HarnessTests(unittest.TestCase):
         rc, out, _ = run_status('--fetch')
         self.assertEqual(rc, 1)
         self.assertIn('behind 1', out)
+
+    def test_search_invalid_scope_errors(self):
+        rc, _, err = self.call('canon', 'search', '布丁', '--scope', 'characters/nonexistent')
+        self.assertEqual(rc, 1)
+        self.assertIn('no Markdown files in scope', err)
+
+    def test_search_h1_and_overview_priority(self):
+        (self.repo / 'world/characters/alpha').mkdir(parents=True, exist_ok=True)
+        (self.repo / 'world/characters/alpha/rel.md').write_text('### 雪奈\n他人的雪奈關係\n', encoding='utf-8')
+        (self.repo / 'world/characters/sakuya-yukina').mkdir(parents=True, exist_ok=True)
+        (self.repo / 'world/characters/sakuya-yukina/overview.md').write_text('## 雪奈\n本尊\n', encoding='utf-8')
+        (self.repo / 'world/characters/sakuya-yukina/extra.md').write_text('## 雪奈\n補充\n', encoding='utf-8')
+        self.git('add', '.')
+        self.git('commit', '-qm', 'priority fixtures')
+
+        rc, out, _ = self.call('canon', 'search', '雪奈')
+        self.assertEqual(rc, 0)
+        lines = [l for l in out.splitlines() if not l.startswith('...')]
+        self.assertIn('personality.md:1: # 雪奈', lines[0])
+        self.assertIn('sakuya-yukina/overview.md:1: ## 雪奈', lines[1])
+        self.assertIn('sakuya-yukina/extra.md:1: ## 雪奈', lines[2])
+        self.assertIn('alpha/rel.md:1: ### 雪奈', lines[3])
+
+    def test_search_multiterm_regex_any_and_exclude(self):
+        (self.repo / 'world/history/past.md').parent.mkdir(parents=True, exist_ok=True)
+        (self.repo / 'world/history/past.md').write_text('銀色幽靈 假釋 匕首\n', encoding='utf-8')
+        self.add_search_files({
+            'gear.md': '銀色幽靈的假釋條件\n極光線與銀線\n',
+            'other.md': '銀線單獨出現\n匕首現在篇\n',
+        })
+        rc, out, _ = self.call('canon', 'search', '銀色幽靈 假釋', '--exclude', 'history')
+        self.assertEqual(rc, 0)
+        self.assertIn('gear.md:1:', out)
+        self.assertNotIn('history/past.md', out)
+
+        rc, out_rx, _ = self.call('canon', 'search', '極光線|銀線', '--regex')
+        self.assertEqual(rc, 0)
+        self.assertIn('gear.md:2:', out_rx)
+        self.assertIn('other.md:1:', out_rx)
+
+        rc, out_any, _ = self.call('canon', 'search', '不存在詞 銀線', '--any')
+        self.assertEqual(rc, 0)
+        self.assertIn('other.md:1:', out_any)
+
+        self.assertEqual(self.call('canon', 'search', 'a b', '--regex', '--any')[0], 1)
+
+    def test_search_nav_parentheses_and_book_links(self):
+        self.add_search_files({
+            'index.md': '- 裝備：[共用](shared.md) · [銀鬼](sg.md)（[選配](sg-a.md)）\n'
+                        '（詳見《../history/parole/》）\n'
+                        '她想起當年《../history/parole/》發生的意外。\n',
+        })
+        out1 = self.call('canon', 'search', '選配')[1]
+        self.assertIn('index.md:1: [nav]', out1)
+        out2 = self.call('canon', 'search', 'parole')[1]
+        self.assertIn('index.md:2: [nav]', out2)
+        self.assertIn('index.md:3: 她想起當年', out2)
+        self.assertNotIn('index.md:3: [nav]', out2)
+
+    def test_tree_meta_and_outline(self):
+        self.add_search_files({'long.md': '# 標題一\n甲\n## 子節\n乙\n丙\n'})
+        rc, tree_out, _ = self.call('canon', 'tree', 'characters/yukina', '--meta')
+        self.assertEqual(rc, 0)
+        self.assertIn('long.md\t5L\t標題一', tree_out)
+
+        rc, out, _ = self.call('canon', 'outline', 'characters/yukina/long.md', 'characters/yukina/personality.md')
+        self.assertEqual(rc, 0)
+        self.assertIn('long.md (5 lines)', out)
+        self.assertIn('L1-L5: # 標題一', out)
+        self.assertIn('L3-L5: ## 子節', out)
+        self.assertIn('personality.md (3 lines)', out)
+
+    def test_read_section_batch_and_cliff_avoidance(self):
+        lines_101 = ['# 主標', 'intro'] + [f'line {i}' for i in range(3, 102)]
+        self.add_search_files({
+            'cliff.md': '\n'.join(lines_101) + '\n',
+            'sec.md': '# A\na1\n## 目標節\ns1\ns2\n### 子標\ns3\n## 下一節\nend\n',
+        })
+        rc, out_cliff, _ = self.call('canon', 'read', 'characters/yukina/cliff.md')
+        self.assertEqual(rc, 0)
+        self.assertIn('101: line 101', out_cliff)
+        self.assertNotIn('use --start', out_cliff)
+
+        rc, out_sec, _ = self.call('canon', 'read', 'characters/yukina/sec.md', '--section', '目標節')
+        self.assertEqual(rc, 0)
+        self.assertIn('3: ## 目標節', out_sec)
+        self.assertIn('7: s3', out_sec)
+        self.assertNotIn('下一節', out_sec)
+
+        rc, out_batch, _ = self.call('canon', 'read', 'characters/yukina/personality.md', 'characters/yukina/sec.md')
+        self.assertEqual(rc, 0)
+        self.assertIn('==> world/characters/yukina/personality.md <==', out_batch)
+        self.assertIn('==> world/characters/yukina/sec.md <==', out_batch)
+
+    def test_windows_paths_and_subcommand_global_flags(self):
+        self.assertEqual(self.call('workspace', 'new', 'pin-story')[0], 0)
+        rc, out, _ = self.call('canon', 'tree', r'characters\yukina', '--story', 'pin-story')
+        self.assertEqual(rc, 0)
+        self.assertIn('personality.md', out)
+        rc2, out2, _ = self.call('canon', 'read', 'canon/world/characters/yukina/personality.md', '--story', 'pin-story')
+        self.assertEqual(rc2, 0)
+        self.assertIn('愛吃布丁', out2)
+
+    def test_workspace_check(self):
+        self.assertEqual(self.call('workspace', 'new', 'chk')[0], 0)
+        draft = self.work / 'chk/draft.md'
+        draft.write_text('# 測試\n零點三十二分，現場一片狼藉。\n恐怖的威力。\n', encoding='utf-8', newline='\n')
+        rc, out, _ = self.call('workspace', 'check', 'chk', 'draft.md')
+        self.assertEqual(rc, 0)
+        self.assertIn('warn\ttimestamp\tL2:', out)
+        self.assertIn('warn\tcliche\tL3:', out)
+        self.assertEqual(self.call('workspace', 'check', 'chk', 'draft.md', '--strict')[0], 1)
+
+        clean = self.work / 'chk/clean.md'
+        clean.write_text('# 乾淨\n鐵門被踹歪。\n', encoding='utf-8', newline='\n')
+        rc2, out2, _ = self.call('workspace', 'check', 'chk', 'clean.md', '--strict')
+        self.assertEqual(rc2, 0)
+        self.assertIn('OK: 0 advisory warnings', out2)
+
+    def test_library_example_and_note(self):
+        (self.lib / 'stories').mkdir(parents=True)
+        (self.lib / 'examples').mkdir(parents=True)
+        (self.lib / 'examples/combat.md').write_text(
+            '# 戰\n\n### 01｜鐵皮與線\n\n正文\n\n> 評。\n',
+            encoding='utf-8', newline='\n',
+        )
+        (self.lib / 'examples/README.md').write_text(
+            '# 導覽\n\n### 戰｜[combat.md](combat.md)\n- `01｜鐵皮與線`（`L3–L7`）：機動示範\n',
+            encoding='utf-8', newline='\n',
+        )
+        rc, list_out, _ = self.call('library', 'example')
+        self.assertEqual(rc, 0)
+        self.assertIn('combat.md\t01｜鐵皮與線\tL3-L7', list_out)
+
+        rc, slice_out, _ = self.call('library', 'example', '鐵皮')
+        self.assertEqual(rc, 0)
+        self.assertIn('==> combat.md | 01｜鐵皮與線 (L3-L7) <==', slice_out)
+        self.assertIn('5: 正文', slice_out)
+
+        self.assertEqual(self.call('workspace', 'new', 's1')[0], 0)
+        (self.work / 's1/draft.md').write_text('# 一\n正文\n', encoding='utf-8')
+        self.assertEqual(self.call('library', 'archive', 's1', 'draft.md', '第一篇',
+                                   '--period', '18歲', '--summary', '概要')[0], 0)
+        self.assertEqual(self.call('workspace', 'clean', 's1')[0], 0)
+        rc, note_out, _ = self.call('library', 'note', '第一篇', '--note', '讀者認可')
+        self.assertEqual(rc, 0)
+        self.assertIn('| 讀者認可 |', note_out)
+        self.assertEqual(self.call('library', 'check')[0], 0)
+
+    def test_library_archive_rejects_broken_title_chars_and_updates_count(self):
+        (self.lib / 'stories').mkdir(parents=True)
+        (self.lib / 'stories/old.md').write_text('# 舊\n', encoding='utf-8', newline='\n')
+        (self.lib / 'stories/README.md').write_text(
+            '# 作品總目（新 → 舊）\n\n收錄全部 1 篇已完成正文。\n\n'
+            '| 日期 | 篇名 | 時期 | 備註 |\n|---|---|---|---|\n'
+            '| 2026-12-01 | [〈舊〉](old.md) | 18歲 | 好 |\n',
+            encoding='utf-8', newline='\n',
+        )
+        self.assertEqual(self.call('workspace', 'new', 's1')[0], 0)
+        (self.work / 's1/draft.md').write_text('# 新\n正文\n', encoding='utf-8')
+        for bad in ('測試(上)', '代號#1'):
+            self.assertEqual(self.call('library', 'archive', 's1', 'draft.md', bad,
+                                       '--period', '18歲', '--summary', 'x')[0], 1)
+        self.assertEqual(self.call('library', 'archive', 's1', 'draft.md', '新篇',
+                                   '--period', '18歲', '--summary', 'x')[0], 0)
+        readme = (self.lib / 'stories/README.md').read_text(encoding='utf-8')
+        self.assertIn('收錄全部 2 篇', readme)
+        self.assertEqual(self.call('library', 'check')[0], 0)
+
+    def test_library_check_examples_orphans_and_ascii_parens(self):
+        (self.lib / 'examples').mkdir(parents=True)
+        (self.lib / 'examples/combat.md').write_text(
+            '# 戰\n\n### 01｜段一\n\n文\n\n### 02｜未登\n\n文二\n',
+            encoding='utf-8', newline='\n',
+        )
+        (self.lib / 'examples/orphan.md').write_text('# 孤兒\n', encoding='utf-8', newline='\n')
+        (self.lib / 'examples/README.md').write_text(
+            '# 導覽\n\n### 戰｜[combat.md](combat.md)\n- `01｜段一`(`L999-L1000`)：壞行號\n',
+            encoding='utf-8', newline='\n',
+        )
+        rc, _, err = self.call('library', 'check')
+        self.assertEqual(rc, 1)
+        self.assertIn('unlinked from examples/README.md', err)
+        self.assertIn('invalid line range', err)
+        self.assertIn('unindexed section "02｜未登"', err)
+
+    def test_status_missing_and_local_library(self):
+        missing = Path(self.tmp.name) / 'missing-canon'
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = main(['--canon', str(missing), '--workspace', str(self.work),
+                       '--library', str(self.lib), 'status'])
+        self.assertEqual(rc, 1)
+        self.assertIn('canon is not a Git repository', err.getvalue())
+
+        self.lib.mkdir()
+        (self.lib / 'taste.md').write_text('# Taste\n', encoding='utf-8')
+        canon_wc = Path(self.tmp.name) / 'canon_local_test'
+        subprocess.check_call(['git', 'clone', '-q', str(self.repo), str(canon_wc)])
+        out2, err2 = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out2), contextlib.redirect_stderr(err2):
+            rc2 = main(['--canon', str(canon_wc), '--workspace', str(self.work),
+                        '--library', str(self.lib), 'status', '--fetch'])
+        self.assertEqual(rc2, 0)
+        self.assertIn('library\t-\tlocal-only\tlocal', out2.getvalue())

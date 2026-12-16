@@ -47,10 +47,15 @@ workspace/                    # 進行中稿件、版本與回饋
 ```sh
 python harness.py status --fetch
 python harness.py workspace new my-story
-python harness.py --story my-story canon tree characters/sakuya-yukina
-python harness.py --story my-story canon read characters/navigator/profile.md
+python harness.py canon tree characters/sakuya-yukina --meta --story my-story
+python harness.py canon search "銀色幽靈 假釋" --exclude history --story my-story
+python harness.py canon outline characters/sakuya-yukina/equipment/zero-night.md --story my-story
+python harness.py canon read characters/navigator/profile.md --section 能力 --story my-story
+python harness.py library example 熱牛奶
+python harness.py workspace check my-story draft.md
 python harness.py workspace snapshot my-story draft.md v1.md
 python harness.py library archive my-story draft.md 篇名 --period "18 歲現在篇" --summary "故事摘要"
+python harness.py library note 篇名 --note "讀者評語"
 python harness.py library check
 ```
 
@@ -59,17 +64,21 @@ python harness.py library check
 | 命令 | 功能 |
 |---|---|
 | status [--fetch] | 檢視 canon／library 本地與遠端同步狀態及工作區稿件數 |
-| canon tree [scope] --depth N --limit N | 語義目錄探索，預設深度 2、80 筆 |
-| canon search QUERY --scope PATH --limit N --order files/path | 字面搜尋，預設跨檔顯示 20 筆，附行號 |
-| canon read PATH --start N --lines N | 讀取原文，預設 100 行 |
+| canon tree [scope] --depth N --limit N [--meta] | 語義目錄探索，預設深度 2、80 筆；`--meta` 附行數與標題 |
+| canon search QUERY [--scope PATH] [--exclude PATH] [--regex \| --any] --limit N --order files/path | 批次檢索正典，預設多詞 AND 與跨檔首輪覆蓋 |
+| canon outline PATH... | 列出正典檔案的標題層級與起訖行號（可多檔） |
+| canon read PATH... [--start N --lines N \| --section QUERY] | 批次讀取正典原文或指定章節，預設 100 行（剩 ≤15 行自動補齊） |
 | workspace new NAME | 建立稿件目錄，固定正典 commit |
 | workspace list | 列出作品與正典版本 |
+| workspace check NAME SOURCE [--strict] | 掃描編碼、字數統計與時間戳／空洞套語提醒 |
 | workspace snapshot NAME SOURCE DESTINATION | 保存 Markdown 稿件版本，不覆寫 |
 | workspace clean NAME | 安全清除已完成的工作區目錄 |
 | library archive NAME SOURCE TITLE --period P --summary S [--note N] | 正規化寫入 `stories/` 並置頂更新 `stories/README.md` |
-| library check | 檢查編碼換行、`stories/` 索引同步、`taste.md` 行數與範文行號 |
+| library note TITLE --note N [--period P --summary S] | 不需工作區直接更新 `stories/README.md` 評價與備註 |
+| library example [QUERY] | 列出精選範文索引，或依 `examples/README.md` 精確行號取出單段 |
+| library check | 檢查編碼換行、`stories/` 索引同步、`taste.md` 行數與範文完整性 |
 
-全域參數放在命令之前。以 `--canon PATH`、`--workspace PATH`、`--library PATH` 或環境變數 `WH_CANON`、`WH_WORKSPACE`、`WH_LIBRARY` 指向其他專案；`bootstrap.py` 接受相同參數與環境變數。正典 Git repo 須有 `world/` 目錄；檢索路徑可省略 `world/`。無字面命中不代表未設定。
+全域參數（`--canon`、`--workspace`、`--library`、`--story`、`--ref`）可放在命令之前或之後；亦可透過環境變數 `WH_CANON`、`WH_WORKSPACE`、`WH_LIBRARY` 指定路徑。於上層目錄執行時會自動回退解析工具所在目錄下的 `canon/`、`workspace/`、`library/`。正典 Git repo 須有 `world/` 目錄；檢索路徑支援 `/` 或 Windows `\`，可省略 `world/`，亦會自動剝除誤帶的 `canon/` 前綴。無字面命中不代表未設定。
 
 搜尋預設 `--order files`。掃完指定範圍後，每檔先取一筆，優先顯示命中的標題、其次正文，再逐輪補其他命中。只命中連結的檔案也參與首輪；推定為純導覽的結果排在顯示清單末尾，以 `[nav]` 標記。導覽用來找原文，不算另一份設定。
 
