@@ -23,6 +23,10 @@ library/stories/README.md     # 作品總目（選用）
 library/stories/              # 定稿作品正文
 library/examples/README.md    # 精選範文導覽（選用）
 library/examples/             # 按氣質分類的佳作片段
+library/voices/               # 非正典角色語體卡（選用，每檔 80 行內）
+library/contrasts/            # Before → After 品味對照卡（選用）
+library/storylets/            # 張力種子與形式制約卡（選用）
+library/echoes.md             # 非正典街頭餘波簿（選用，50 行內）
 workspace/                    # 進行中稿件、版本與回饋
 ```
 
@@ -30,9 +34,9 @@ workspace/                    # 進行中稿件、版本與回饋
 
 ## Agent Skills
 
-- [writing](skills/writing/SKILL.md)：作者自主取用正典、構思、寫作與修訂，內含按需讀取的戰鬥（[combat.md](skills/writing/references/combat.md)）與少女群像日常（[ensemble.md](skills/writing/references/ensemble.md)）工藝參考。範文選用；品味雷點不作為初稿指令。
-- [reading](skills/reading/SKILL.md)：在獨立上下文純盲讀正文並校準讀者品味，不查證正典（正典核對由作者負責或視需要另行單獨委派）。交接正文路徑、使用者要求、回饋輸出路徑，以及存在時的 `library/taste.md`。
-- [curating](skills/curating/SKILL.md)：僅於使用者驗收完稿或給出真實讀後回饋後啟用，負責作品入庫、更新總目、依真實回饋維護 `library/taste.md` 與精選範文、執行完整性檢查與遠端發布。
+- [writing](skills/writing/SKILL.md)：作者自主取用正典（預設起草用 `--view prose`）、破題發散後自由起草與修訂，內含按需讀取的戰鬥（[combat.md](skills/writing/references/combat.md)）、少女群像日常（[ensemble.md](skills/writing/references/ensemble.md)）及跨模型選角／多演員排演協議（[casting-and-rehearsal.md](skills/writing/references/casting-and-rehearsal.md)）。範文與語體卡選用；品味雷點不作為初稿指令。
+- [reading](skills/reading/SKILL.md)：在獨立上下文純盲讀正文，以實際閱讀魅力與雙向節奏校準為主，只抓結構安全牌與出戲硬傷、不追會計總帳，不查證正典。交接正文路徑、使用者要求、回饋輸出路徑，以及存在時的 `library/taste.md`。
+- [curating](skills/curating/SKILL.md)：僅於使用者驗收完稿或給出真實讀後回饋後啟用，負責作品入庫、更新總目、依真實回饋維護 `library/taste.md`、精選範文及選用的 `voices/`、`contrasts/`、`echoes.md`、執行完整性檢查與遠端發布。
 
 子代理由宿主提供，本工具不模擬獨立 Agent。無子代理時可自審，但不能稱為獨立冷讀。Skills 不需全部預載。
 
@@ -66,15 +70,19 @@ python harness.py library check
 | canon tree [scope] --depth N --limit N [--meta] | 語義目錄探索，預設深度 2、80 筆；`--meta` 附行數與標題 |
 | canon search QUERY [--scope PATH] [--exclude PATH] [--regex \| --any] --limit N --order files/path | 批次檢索正典，預設多詞 AND 與跨檔首輪覆蓋 |
 | canon outline PATH... | 列出正典檔案的標題層級與起訖行號（可多檔） |
-| canon read PATH... [--start N --lines N \| --section QUERY] | 批次讀取正典原文或指定章節，預設 100 行（剩 ≤15 行自動補齊） |
+| canon read PATH... [--start N --lines N \| --section QUERY] [--view spec/prose] | 批次讀取正典原文或指定章節；`--view prose` 略過規格表、純參數清單與 `spec-only` 區塊 |
 | workspace new NAME | 建立稿件目錄，固定正典 commit |
 | workspace list | 列出作品與正典版本 |
 | workspace snapshot NAME SOURCE DESTINATION | 保存 Markdown 稿件版本，不覆寫 |
+| workspace telemetry NAME SOURCE | 輸出稿件引號密度、HUD 數值、全庫中位數對照與重複／飽和母題遙測（唯讀） |
 | workspace clean NAME | 安全清除已完成的工作區目錄 |
 | library archive NAME SOURCE TITLE --period P --summary S [--note N] | 正規化寫入 `stories/` 並置頂更新 `stories/README.md` |
 | library note TITLE --note N [--period P --summary S] | 不需工作區直接更新 `stories/README.md` 評價與備註 |
 | library example [QUERY] | 列出精選範文索引，或依 `examples/README.md` 精確行號取出單段 |
-| library check | 檢查編碼換行、`stories/` 索引同步、`taste.md` 行數與範文完整性 |
+| library voice [QUERY] | 列出或讀取 `library/voices/` 非正典角色語體卡 |
+| library contrast [QUERY] | 列出或讀取 `library/contrasts/` 的 Before → After 品味對照卡 |
+| library spark [--count N] [--seed S] [--no-echo] | 跨類抽取 `library/storylets/` 張力種子與可選 `echoes.md` 餘波 |
+| library check | 檢查編碼換行、`stories/` 索引同步、`taste.md`／`echoes.md`／`voices/` 行數、卡片結構與範文完整性 |
 
 全域參數（`--canon`、`--workspace`、`--library`、`--story`、`--ref`）可放在命令之前或之後；亦可透過環境變數 `WH_CANON`、`WH_WORKSPACE`、`WH_LIBRARY` 指定路徑。於上層目錄執行時會自動回退解析工具所在目錄下的 `canon/`、`workspace/`、`library/`。正典 Git repo 須有 `world/` 目錄；檢索路徑支援 `/` 或 Windows `\`，可省略 `world/`，亦會自動剝除誤帶的 `canon/` 前綴。無字面命中不代表未設定。
 

@@ -464,3 +464,199 @@ class HarnessTests(unittest.TestCase):
                         '--library', str(self.lib), 'status', '--fetch'])
         self.assertEqual(rc2, 0)
         self.assertIn('library\t-\tlocal-only\tlocal', out2.getvalue())
+
+    def test_canon_read_prose_view(self):
+        doc = '\n'.join([
+            '# 裝備',
+            '這是一段敘述。',
+            '<!-- spec-only -->',
+            '內部參數表說明。',
+            '<!-- /spec-only -->',
+            '保留段落。',
+            '| 部位 | 覆蓋 |',
+            '|---|---|',
+            '| 肩部 | 護片 |',
+            '提供：',
+            '',
+            '- 項目一。',
+            '- 項目二。',
+            '- 項目三。',
+            '- 項目四。',
+            '- 項目五。',
+            '敘述性清單：',
+            '- 「這句有對白，應該保留給作者看。」',
+            '- 這條敘述超過二十六個字，而且描寫的是具體感官與現場變化，不該被當成規格清單略過。',
+            '- 短項。',
+            '- 短項二。',
+            '結尾行。',
+        ]) + '\n'
+        self.add_search_files({'gear.md': doc})
+
+        rc_spec, out_spec, _ = self.call('canon', 'read', 'characters/yukina/gear.md')
+        self.assertEqual(rc_spec, 0)
+        self.assertIn('內部參數表說明。', out_spec)
+        self.assertIn('| 肩部 | 護片 |', out_spec)
+        self.assertIn('- 項目五。', out_spec)
+
+        rc_prose, out_prose, _ = self.call('canon', 'read', 'characters/yukina/gear.md', '--view', 'prose')
+        self.assertEqual(rc_prose, 0)
+        self.assertIn('2: 這是一段敘述。', out_prose)
+        self.assertIn('6: 保留段落。', out_prose)
+        self.assertIn('22: 結尾行。', out_prose)
+        self.assertNotIn('內部參數表說明。', out_prose)
+        self.assertNotIn('| 肩部 | 護片 |', out_prose)
+        self.assertNotIn('- 項目五。', out_prose)
+        self.assertIn('omitted 3 spec lines in --view prose', out_prose)
+        self.assertIn('omitted 3 spec lines', out_prose)
+        self.assertIn('L3-L5: omitted 3 spec lines', out_prose)
+        self.assertIn('L7-L16: omitted 10 spec lines', out_prose)
+        self.assertIn('18: - 「這句有對白，應該保留給作者看。」', out_prose)
+        self.assertIn('19: - 這條敘述超過二十六個字', out_prose)
+
+        rc_sec, out_sec, _ = self.call('canon', 'read', 'characters/yukina/gear.md', '--section', '裝備', '--view', 'prose')
+        self.assertEqual(rc_sec, 0)
+        self.assertNotIn('內部參數表說明。', out_sec)
+        self.assertIn('L7-L16: omitted 10 spec lines', out_sec)
+
+    def test_library_voice_contrast_spark_and_check(self):
+        (self.lib / 'voices').mkdir(parents=True)
+        (self.lib / 'contrasts').mkdir(parents=True)
+        (self.lib / 'storylets').mkdir(parents=True)
+        (self.lib / 'voices/README.md').write_text('# Voices\n', encoding='utf-8', newline='\n')
+        (self.lib / 'voices/hero.md').write_text('# 主角語體\n- 「別吵。」\n', encoding='utf-8', newline='\n')
+        (self.lib / 'contrasts/README.md').write_text('# Contrasts\n', encoding='utf-8', newline='\n')
+        (self.lib / 'contrasts/pairs.md').write_text(
+            '# 對照\n\n## 聲音\n\n### flat-vs-sharp｜平淡與銳利\nBefore：好。\nAfter：滾。\n',
+            encoding='utf-8', newline='\n',
+        )
+        (self.lib / 'storylets/README.md').write_text('# Storylets\n', encoding='utf-8', newline='\n')
+        (self.lib / 'storylets/seeds.md').write_text(
+            '# 種子\n\n## 類別甲\n\n### 種子一\n內容一。\n\n## 類別乙\n\n### 種子二\n內容二。\n\n## 類別丙\n\n### 種子三\n內容三。\n',
+            encoding='utf-8', newline='\n',
+        )
+        (self.lib / 'echoes.md').write_text('# 餘波\n- 街口換了鐵皮棚。\n- 老闆多備了熱茶。\n', encoding='utf-8', newline='\n')
+
+        rc, vlist, _ = self.call('library', 'voice')
+        self.assertEqual(rc, 0)
+        self.assertIn('hero.md\t2L\t主角語體', vlist)
+        rc, vget, _ = self.call('library', 'voice', '主角')
+        self.assertEqual(rc, 0)
+        self.assertIn('==> voices/hero.md <==', vget)
+        self.assertIn('別吵。', vget)
+        self.assertEqual(self.call('library', 'voice', '不存在')[0], 1)
+
+        rc, clist, _ = self.call('library', 'contrast')
+        self.assertEqual(rc, 0)
+        self.assertIn('flat-vs-sharp｜平淡與銳利', clist)
+        rc, cget, _ = self.call('library', 'contrast', 'sharp')
+        self.assertEqual(rc, 0)
+        self.assertIn('After：滾。', cget)
+
+        rc, sp1, _ = self.call('library', 'spark', '--count', '2', '--seed', '7')
+        rc2, sp2, _ = self.call('library', 'spark', '--count', '2', '--seed', '7')
+        self.assertEqual(rc, 0)
+        self.assertEqual(rc2, 0)
+        self.assertEqual(sp1, sp2)
+        self.assertIn('==> [echo] library/echoes.md <==', sp1)
+        cats = [l for l in sp1.splitlines() if l.startswith('==> [') and '[echo]' not in l]
+        self.assertEqual(len(cats), 2)
+        self.assertNotEqual(cats[0].split(']')[0], cats[1].split(']')[0])
+
+        rc, sp_no_echo, _ = self.call('library', 'spark', '--count', '2', '--seed', '7', '--no-echo')
+        self.assertEqual(rc, 0)
+        self.assertNotIn('[echo]', sp_no_echo)
+
+        self.assertEqual(self.call('library', 'check')[0], 0)
+
+        (self.lib / 'voices/hero.md').write_text('x\n' * 81, encoding='utf-8', newline='\n')
+        self.assertEqual(self.call('library', 'check')[0], 1)
+        (self.lib / 'voices/hero.md').write_text('# 主角語體\n', encoding='utf-8', newline='\n')
+
+        (self.lib / 'echoes.md').write_text('e\n' * 51, encoding='utf-8', newline='\n')
+        self.assertEqual(self.call('library', 'check')[0], 1)
+        (self.lib / 'echoes.md').write_text('# 餘波\n- ok\n', encoding='utf-8', newline='\n')
+
+        (self.lib / 'storylets/bad.md').write_text('# 沒卡片\n純文字。\n', encoding='utf-8', newline='\n')
+        self.assertEqual(self.call('library', 'check')[0], 1)
+
+    def test_workspace_telemetry(self):
+        self.assertEqual(self.call('workspace', 'new', 'tele')[0], 0)
+        draft = self.work / 'tele/draft.md'
+        body = (
+            '# 測試稿\n'
+            '> 標頭忽略『假標籤』99.9%\n\n'
+            '凌晨一點四十，她握著『甲器』與「乙刀」向前衝刺。\n'
+            '『這整行是對白，不算行內標籤』\n'
+            '他說：「好」\n'
+            '儀表顯示 92.8% 與百分之七，零點三五秒後又過了五毫秒。\n'
+            '她露出小虎牙，嘴角揚起小虎牙，又笑著露小虎牙。\n'
+        )
+        draft_bytes = body.encode('utf-8')
+        draft.write_bytes(draft_bytes)
+
+        (self.lib / 'stories').mkdir(parents=True)
+        (self.lib / 'stories/a.md').write_text('# A\n她露出小虎牙衝進巷子。\n', encoding='utf-8', newline='\n')
+        (self.lib / 'stories/b.md').write_text('# B\n雨夜裡『甲器』閃了一下。\n', encoding='utf-8', newline='\n')
+        (self.lib / 'stories/c.md').write_text('# C\n平靜的街道與小虎牙。\n', encoding='utf-8', newline='\n')
+        (self.lib / 'stories/README.md').write_text(
+            '| 日期 | 篇名 | 時期 | 備註 |\n|---|---|---|---|\n'
+            '| 2026-12-01 | [〈A〉](a.md) | 18歲 | S 級 |\n'
+            '| 2026-12-02 | [〈B〉](b.md) | 18歲 | 一般 |\n'
+            '| 2026-12-03 | [〈C〉](c.md) | 18歲 | 高度認可 |\n',
+            encoding='utf-8', newline='\n',
+        )
+
+        rc, out, _ = self.call('workspace', 'telemetry', 'tele', 'draft.md')
+        self.assertEqual(rc, 0)
+        self.assertEqual(draft.read_bytes(), draft_bytes)
+        self.assertIn('Inline bracket tags: 2', out)
+        self.assertIn('HUD/precision numbers: 5', out)
+        self.assertIn('Corpus median (n=3):', out)
+        self.assertIn('Commended median (n=2):', out)
+        self.assertIn('小虎牙', out)
+        self.assertIn('Cross-story saturated motifs', out)
+
+    def test_monorepo_canon_subdir(self):
+        mono = Path(self.tmp.name) / 'mono'
+        hero = mono / 'canon/world/characters/hero.md'
+        hero.parent.mkdir(parents=True)
+        hero.write_text('# 主角\n\n敘述文字。\n\n| A | B |\n|---|---|\n| 1 | 2 |\n', encoding='utf-8', newline='\n')
+        subprocess.check_call(['git', '-C', str(mono), 'init', '-q'])
+        subprocess.check_call(['git', '-C', str(mono), 'config', 'user.email', 'test@example.invalid'])
+        subprocess.check_call(['git', '-C', str(mono), 'config', 'user.name', 'Test'])
+        subprocess.check_call(['git', '-C', str(mono), 'add', '.'])
+        subprocess.check_call(['git', '-C', str(mono), 'commit', '-qm', 'mono'])
+
+        mono_canon = mono / 'canon'
+        mono_work = mono / 'workspace'
+        mono_lib = mono / 'library'
+
+        def mcall(*args):
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                rc = main(['--canon', str(mono_canon), '--workspace', str(mono_work),
+                           '--library', str(mono_lib), *args])
+            return rc, out.getvalue(), err.getvalue()
+
+        rc, out, _ = mcall('canon', 'tree', 'characters')
+        self.assertEqual(rc, 0)
+        self.assertIn('world/characters/hero.md', out)
+        self.assertNotIn('canon/world/', out)
+
+        rc, out, _ = mcall('canon', 'search', '敘述文字')
+        self.assertEqual(rc, 0)
+        self.assertIn('world/characters/hero.md:3: 敘述文字。', out)
+
+        rc, out, _ = mcall('canon', 'outline', 'characters/hero.md')
+        self.assertEqual(rc, 0)
+        self.assertIn('world/characters/hero.md (7 lines)', out)
+
+        rc, out, _ = mcall('canon', 'read', 'characters/hero.md', '--view', 'prose')
+        self.assertEqual(rc, 0)
+        self.assertIn('3: 敘述文字。', out)
+        self.assertNotIn('| A | B |', out)
+
+        self.assertEqual(mcall('workspace', 'new', 'mono-story')[0], 0)
+        rc, out, _ = mcall('--story', 'mono-story', 'canon', 'read', 'characters/hero.md')
+        self.assertEqual(rc, 0)
+        self.assertIn('1: # 主角', out)
