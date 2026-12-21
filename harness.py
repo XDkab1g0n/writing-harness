@@ -1,14 +1,11 @@
 """Small, read-only Git canon explorer, manuscript workspace, and library CLI."""
 import argparse
-from collections import Counter
 import datetime
 import os
 from pathlib import Path, PurePosixPath
-import random
 import re
 import shutil
 import stat
-import statistics
 import subprocess
 import sys
 
@@ -20,47 +17,6 @@ MD_LINK_RE = re.compile(r'\[[^\]]+\]\([^)]+\)')
 EXAMPLE_ITEM_RE = re.compile(r'`([^`]+)`[（(]`L(\d+)[–-]L(\d+)`[）)](?:[：:]\s*(.*))?')
 STORY_COUNT_RE = re.compile(r'(收錄全部\s*)\d+(\s*篇)')
 BAD_TITLE_CHARS = set('/\\:\r\n|)#[]*?<>"')
-SPEC_ONLY_START_RE = re.compile(r'^\s*<!--\s*spec-only\s*-->\s*$', re.IGNORECASE)
-SPEC_ONLY_END_RE = re.compile(r'^\s*<!--\s*/spec-only\s*-->\s*$', re.IGNORECASE)
-TABLE_SEP_RE = re.compile(r'^\|\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)*\|?\s*$')
-BULLET_RE = re.compile(r'^\s*[-*]\s+(.*)$')
-DIALOGUE_QUOTE_CHARS = set('「『"')
-CJK_CHAR_RE = re.compile(r'[\u4e00-\u9fff]')
-CJK_RUN_RE = re.compile(r'[\u4e00-\u9fff]{2,}')
-INLINE_DOUBLE_BRACKET_RE = re.compile(r'『([^』\n]{1,10})』')
-INLINE_SINGLE_BRACKET_RE = re.compile(r'「([^」\n]{1,8})」')
-HUD_NUMBER_RE = re.compile(
-    r'\d+(?:\.\d+)?%'
-    r'|百分之[零一二三四五六七八九十百點]+'
-    r'|零點[一二三四五六七八九]+秒'
-    r'|\d+\.\d+\s*秒'
-    r'|毫秒'
-    r'|\d{1,2}:\d{2}'
-    r'|(?:凌晨|上午|下午|晚上|晚間)[一二三四五六七八九十兩]+點[零一二三四五六七八九十半]+'
-    r'|(?:體重|身高)[^，。！？\n]{0,6}(?:公斤|公分|kg|cm)',
-    re.IGNORECASE,
-)
-INLINE_TAG_LEFT_BLOCK = set(' \t：，。！？；、—（「『(')
-INLINE_TAG_RIGHT_BLOCK = set(' \t，。！？；、—）」』)')
-NGRAM_EDGE_PARTICLES = frozenset('的了著着過地得與和或把被讓給從向往到於在是有不也就能都還又再更最這那你妳我他她它上中下內外前後左右開出來去')
-NGRAM_INNER_PARTICLES = frozenset('的了著着地得')
-TELEMETRY_STOPWORDS = frozenset({
-    '的是', '一個', '沒有', '自己', '什麼', '已經', '就是', '不是', '他們', '她們',
-    '我們', '這裡', '那裡', '時候', '聲音', '目光', '視線', '空氣', '東西', '一下',
-    '一點', '起來', '出來', '下去', '過去', '回來', '知道', '覺得', '看著', '說道',
-    '因為', '所以', '但是', '不過', '雖然', '如果', '可以', '這個', '那個', '這些',
-    '那些', '這樣', '那樣', '一樣', '有些', '所有', '幾乎', '只是', '還是', '而且',
-    '然後', '其實', '應該', '突然', '立刻', '開始', '現在', '剛才', '同時', '之間',
-    '像是', '好像', '非常', '一直', '一起', '重新', '繼續', '決定', '需要', '正在',
-    '不會', '不能', '不要', '不用', '似乎', '原本', '最後', '終於', '居然',
-    '甚至', '完全', '直接', '根本', '整個', '一邊', '另一', '上面', '下面', '裡面',
-    '外面', '前面', '後面', '旁邊', '身後', '身前', '腳下', '眼前', '耳邊', '手中',
-    '手裡', '心裡', '腦中', '瞬間', '片刻', '時間', '地方', '情況', '問題', '方式',
-    '樣子', '事情', '世界', '對方', '所有人', '這件事', '那一刻', '這一瞬',
-    '那種', '這種', '每一', '一種', '兩個', '三個', '半個', '這麼', '那麼', '怎麼',
-    '為什麼', '是不是', '能不能', '發出', '出現', '伸出', '露出', '退後', '抬頭',
-    '低頭', '轉身', '停下', '落下', '穿過', '掠過', '掃過', '衝出', '砸向', '位置',
-})
 
 
 def default_root(env_name, name):
@@ -99,28 +55,16 @@ def scope_path(value):
     return str(p) if p.parts[0] == 'world' else str(PurePosixPath('world') / p)
 
 
-def canon_git_prefix(repo):
-    """Return relative POSIX prefix of `repo` inside its Git toplevel ('' when repo IS toplevel)."""
-    top = Path(git(repo, 'rev-parse', '--show-toplevel').decode('utf-8').strip()).resolve()
-    rel = os.path.relpath(Path(repo).resolve(), top).replace('\\', '/')
-    return '' if rel in ('', '.') else rel.rstrip('/') + '/'
-
-
 def paths(repo, commit, scope):
-    prefix = canon_git_prefix(repo)
-    tree_root = prefix + 'world'
-    top = Path(git(repo, 'rev-parse', '--show-toplevel').decode('utf-8').strip()).resolve()
-    names = git(top, 'ls-tree', '-r', '-z', '--name-only', commit, '--', tree_root).decode('utf-8').split('\0')
-    stripped = [p[len(prefix):] for p in names if p.startswith(prefix)]
-    return sorted(p for p in stripped if p.endswith('.md') and (p == scope or p.startswith(scope + '/')))
+    names = git(repo, 'ls-tree', '-r', '-z', '--name-only', commit, '--', 'world').decode('utf-8').split('\0')
+    return sorted(p for p in names if p.endswith('.md') and (p == scope or p.startswith(scope + '/')))
 
 
 def batch_read(repo, commit, file_paths):
     """Read multiple canon blobs at a pinned commit in a single git cat-file --batch call."""
     if not file_paths:
         return {}
-    prefix = canon_git_prefix(repo)
-    payload = ''.join(f'{commit}:{prefix}{path}\n' for path in file_paths).encode('utf-8')
+    payload = ''.join(f'{commit}:{path}\n' for path in file_paths).encode('utf-8')
     p = subprocess.run(['git', '--no-pager', '-C', str(repo), 'cat-file', '--batch'],
                        input=payload, capture_output=True)
     if p.returncode:
@@ -547,303 +491,6 @@ def example_cmd(a):
             print(f'{ln}: {t_lines[ln - 1]}')
 
 
-def parse_h3_cards(directory):
-    """Parse ### cards grouped by preceding ## heading across non-README markdown files."""
-    if not directory.is_dir():
-        raise ValueError(f'directory not found: {directory}')
-    files = sorted(p for p in directory.iterdir()
-                   if p.is_file() and p.suffix == '.md' and p.name != 'README.md')
-    if not files:
-        raise ValueError(f'no card files found in: {directory}')
-    cards = []
-    for p in files:
-        lines = p.read_text(encoding='utf-8').splitlines()
-        current_h2 = p.stem
-        for start, end, level, title in parse_headings(lines):
-            if level == 2:
-                current_h2 = title
-            elif level == 3:
-                cards.append((p.name, current_h2, title, start, end, lines[start - 1:end]))
-    if not cards:
-        raise ValueError(f'no ### cards found in: {directory}')
-    return cards
-
-
-def voice_cmd(a):
-    """List or read character voice sheets from library/voices/."""
-    voices_dir = a.library / 'voices'
-    if not voices_dir.is_dir():
-        raise ValueError(f'voices directory not found or empty: {voices_dir}')
-    files = sorted(p for p in voices_dir.iterdir()
-                   if p.is_file() and p.suffix == '.md' and p.name != 'README.md')
-    if not files:
-        raise ValueError(f'voices directory not found or empty: {voices_dir}')
-    entries = []
-    for p in files:
-        text = p.read_text(encoding='utf-8')
-        lines = text.splitlines()
-        entries.append((p, text, lines, _first_title(lines)))
-    if not a.query:
-        for p, _, lines, title in entries:
-            print(f'{p.name}\t{len(lines)}L\t{title}')
-        return
-    q = a.query.casefold().strip()
-    meta_hits = [e for e in entries
-                 if q in e[0].stem.casefold() or q in e[0].name.casefold() or q in e[3].casefold()]
-    matched = meta_hits or [e for e in entries if q in e[1].casefold()]
-    if not matched:
-        raise ValueError(f'no voice sheet matching: {a.query}')
-    for idx, (p, text, _, _) in enumerate(matched):
-        if idx:
-            print()
-        print(f'==> voices/{p.name} <==')
-        print(text.rstrip('\n'))
-
-
-def contrast_cmd(a):
-    """List or display contrastive taste cards from library/contrasts/."""
-    cards = parse_h3_cards(a.library / 'contrasts')
-    if not a.query:
-        for fname, category, title, start, end, _ in cards:
-            print(f'{fname}\t{category}\t{title}\tL{start}-L{end}')
-        return
-    q = a.query.casefold().strip()
-    matched = [c for c in cards
-               if q in f'{c[0]} {c[1]} {c[2]}\n' .casefold() or q in '\n'.join(c[5]).casefold()]
-    if not matched:
-        raise ValueError(f'no contrast card matching: {a.query}')
-    for idx, (fname, _, title, _, _, body_lines) in enumerate(matched):
-        if idx:
-            print()
-        print(f'==> contrasts/{fname} | {title} <==')
-        content = body_lines[1:] if body_lines and body_lines[0].startswith('### ') else body_lines
-        while content and not content[0].strip():
-            content = content[1:]
-        while content and not content[-1].strip():
-            content = content[:-1]
-        for line in content:
-            print(line)
-
-
-def spark_cmd(a):
-    """Draw diverse storylet cards across distinct categories plus an optional echo line."""
-    cards = parse_h3_cards(a.library / 'storylets')
-    rng = random.Random(a.seed) if a.seed is not None else random.Random()
-    by_cat = {}
-    for card in cards:
-        by_cat.setdefault(card[1], []).append(card)
-    categories = list(by_cat.keys())
-    rng.shuffle(categories)
-    picked = []
-    picked_keys = set()
-    for cat in categories:
-        if len(picked) >= a.count:
-            break
-        choice = rng.choice(by_cat[cat])
-        picked.append(choice)
-        picked_keys.add((choice[0], choice[3]))
-    if len(picked) < a.count:
-        remaining = [c for c in cards if (c[0], c[3]) not in picked_keys]
-        rng.shuffle(remaining)
-        picked.extend(remaining[:a.count - len(picked)])
-    for idx, (_, category, title, _, _, body_lines) in enumerate(picked):
-        if idx:
-            print()
-        print(f'==> [{category}] {title} <==')
-        content = body_lines[1:] if body_lines and body_lines[0].startswith('### ') else body_lines
-        while content and not content[0].strip():
-            content = content[1:]
-        while content and not content[-1].strip():
-            content = content[:-1]
-        for line in content:
-            print(line)
-    if not a.no_echo:
-        echoes_path = a.library / 'echoes.md'
-        if echoes_path.is_file():
-            bullets = []
-            for line in echoes_path.read_text(encoding='utf-8').splitlines():
-                m = BULLET_RE.match(line)
-                if m and m.group(1).strip():
-                    bullets.append(m.group(1).strip())
-            if bullets:
-                if picked:
-                    print()
-                print('==> [echo] library/echoes.md <==')
-                print(rng.choice(bullets))
-
-
-def _strip_blockquote_meta(text):
-    """Strip leading # title and leading > archive metadata lines from a manuscript."""
-    lines = text.replace('\r\n', '\n').replace('\r', '\n').splitlines()
-    idx = 0
-    while idx < len(lines) and not lines[idx].strip():
-        idx += 1
-    if idx < len(lines) and HEADING_RE.match(lines[idx]) and lines[idx].lstrip().startswith('# '):
-        idx += 1
-    while idx < len(lines):
-        s = lines[idx].strip()
-        if not s or s.startswith('>'):
-            idx += 1
-            continue
-        break
-    return '\n'.join(lines[idx:])
-
-
-def _count_inline_bracket_tags(prose):
-    count = 0
-    for line in prose.splitlines():
-        stripped = line.strip()
-        if not stripped:
-            continue
-        is_full_double_dialogue = (
-            stripped.startswith('『') and stripped.endswith('』') and stripped.count('『') == 1
-        )
-        if not is_full_double_dialogue:
-            count += len(INLINE_DOUBLE_BRACKET_RE.findall(line))
-        for m in INLINE_SINGLE_BRACKET_RE.finditer(line):
-            left = line[m.start() - 1] if m.start() > 0 else ' '
-            right = line[m.end()] if m.end() < len(line) else ' '
-            if left not in INLINE_TAG_LEFT_BLOCK and right not in INLINE_TAG_RIGHT_BLOCK:
-                count += 1
-    return count
-
-
-def _count_cjk_ngrams(prose):
-    counts = Counter()
-    for run in CJK_RUN_RE.findall(prose):
-        rlen = len(run)
-        for n in (2, 3, 4):
-            if rlen < n:
-                continue
-            for i in range(rlen - n + 1):
-                gram = run[i:i + n]
-                if gram in TELEMETRY_STOPWORDS:
-                    continue
-                if gram[0] in NGRAM_EDGE_PARTICLES or gram[-1] in NGRAM_EDGE_PARTICLES:
-                    continue
-                if any(ch in NGRAM_INNER_PARTICLES for ch in gram):
-                    continue
-                counts[gram] += 1
-    return counts
-
-
-def _maximal_repeated_ngrams(counts, *, min_count=3, limit=12):
-    candidates = [(g, c) for g, c in counts.items() if c >= min_count]
-    candidates.sort(key=lambda item: (-len(item[0]), -item[1], item[0]))
-    kept = []
-    for gram, cnt in candidates:
-        subsumed = False
-        for kg, kc in kept:
-            if gram in kg and cnt <= kc + 1:
-                subsumed = True
-                break
-        if not subsumed:
-            kept.append((gram, cnt))
-    kept.sort(key=lambda item: (-item[1], -len(item[0]), item[0]))
-    return kept[:limit]
-
-
-def _measure_prose(text):
-    prose = _strip_blockquote_meta(text)
-    cjk_chars = len(CJK_CHAR_RE.findall(prose))
-    inline_tags = _count_inline_bracket_tags(prose)
-    hud_numbers = len(HUD_NUMBER_RE.findall(prose))
-    denom = max(cjk_chars, 1)
-    return {
-        'prose': prose,
-        'cjk_chars': cjk_chars,
-        'inline_tags': inline_tags,
-        'tags_per_1k': inline_tags / denom * 1000.0,
-        'hud_numbers': hud_numbers,
-        'hud_per_1k': hud_numbers / denom * 1000.0,
-    }
-
-
-def _commended_story_files(stories_dir):
-    readme = stories_dir / 'README.md'
-    if not readme.is_file():
-        return set()
-    commended = set()
-    markers = ('S 級', 'S級', '高度認可', 'A 級', 'A級')
-    for line in readme.read_text(encoding='utf-8', errors='replace').splitlines():
-        if not line.lstrip().startswith('|'):
-            continue
-        if any(m in line for m in markers):
-            for fname in re.findall(r'\]\(([^)#]+\.md)\)', line):
-                commended.add(fname)
-    return commended
-
-
-def telemetry_cmd(a):
-    """Print informational style/density telemetry for a workspace manuscript."""
-    root = within(a.workspace, slug(a.name))
-    if not (root / '.canon-ref').is_file():
-        raise ValueError('not an initialized story')
-    if Path(a.source).is_absolute() or '..' in Path(a.source).parts or a.source == '.canon-ref':
-        raise ValueError('use relative manuscript paths, not metadata')
-    src = within(root, a.source)
-    if src.suffix != '.md' or not src.is_file():
-        raise ValueError('telemetry requires an existing Markdown source file')
-
-    draft_text = src.read_text(encoding='utf-8-sig')
-    m = _measure_prose(draft_text)
-    ngram_counts = _count_cjk_ngrams(m['prose'])
-    repeated = _maximal_repeated_ngrams(ngram_counts, min_count=3, limit=12)
-
-    print(f'Telemetry: {a.name}/{a.source} (informational, non-blocking)')
-    print(f'CJK chars: {m["cjk_chars"]}')
-    print(f'Inline bracket tags: {m["inline_tags"]} ({m["tags_per_1k"]:.2f}/1k)')
-    print(f'HUD/precision numbers: {m["hud_numbers"]} ({m["hud_per_1k"]:.2f}/1k)')
-
-    stories_dir = a.library / 'stories'
-    if stories_dir.is_dir():
-        story_files = sorted(p for p in stories_dir.iterdir()
-                             if p.is_file() and p.suffix == '.md' and p.name != 'README.md')
-        if story_files:
-            all_tags, all_hud = [], []
-            top_tags, top_hud = [], []
-            story_proses = []
-            commended = _commended_story_files(stories_dir)
-            for sf in story_files:
-                sm = _measure_prose(sf.read_text(encoding='utf-8', errors='replace'))
-                all_tags.append(sm['tags_per_1k'])
-                all_hud.append(sm['hud_per_1k'])
-                story_proses.append(sm['prose'])
-                if sf.name in commended:
-                    top_tags.append(sm['tags_per_1k'])
-                    top_hud.append(sm['hud_per_1k'])
-            print(
-                f'Corpus median (n={len(story_files)}): '
-                f'tags {statistics.median(all_tags):.2f}/1k | '
-                f'hud {statistics.median(all_hud):.2f}/1k'
-            )
-            if top_tags:
-                print(
-                    f'Commended median (n={len(top_tags)}): '
-                    f'tags {statistics.median(top_tags):.2f}/1k | '
-                    f'hud {statistics.median(top_hud):.2f}/1k'
-                )
-            draft_pool = _maximal_repeated_ngrams(ngram_counts, min_count=2, limit=40)
-            total_s = len(story_proses)
-            saturated = []
-            for gram, d_cnt in draft_pool:
-                df = sum(1 for sp in story_proses if gram in sp)
-                ratio = df / total_s
-                if ratio >= 0.35:
-                    saturated.append((gram, d_cnt, df, total_s, ratio))
-            saturated.sort(key=lambda x: (-x[4], -x[1], -len(x[0]), x[0]))
-            saturated = saturated[:8]
-            if saturated:
-                print('Cross-story saturated motifs (>=2 in draft, >=35% of corpus):')
-                parts = [f'{g} ({dc}x; {df}/{ts})' for g, dc, df, ts, _ in saturated]
-                print('  ' + ', '.join(parts))
-
-    if repeated:
-        print('Local repeated motifs (>=3 in draft):')
-        print('  ' + ', '.join(f'{g} ({c}x)' for g, c in repeated))
-    return 0
-
-
 def check_library(a):
     """Validate encoding, story catalog sync, taste length, and example index/line ranges."""
     if not a.library.is_dir():
@@ -935,30 +582,6 @@ def check_library(a):
                     sec_title = ltext[4:].strip()
                     if sec_title not in indexed_titles:
                         errors.append(f'examples/{fname}:{lno}: unindexed section "{sec_title}"')
-
-    echoes = a.library / 'echoes.md'
-    if echoes.is_file():
-        count = len(echoes.read_text(encoding='utf-8', errors='replace').splitlines())
-        if count > 50:
-            errors.append(f'echoes.md exceeds 50 lines ({count})')
-
-    voices_dir = a.library / 'voices'
-    if voices_dir.is_dir():
-        for vp in sorted(p for p in voices_dir.iterdir()
-                         if p.is_file() and p.suffix == '.md' and p.name != 'README.md'):
-            count = len(vp.read_text(encoding='utf-8', errors='replace').splitlines())
-            if count > 80:
-                errors.append(f'voices/{vp.name} exceeds 80 lines ({count})')
-
-    for card_dir_name in ('contrasts', 'storylets'):
-        card_dir = a.library / card_dir_name
-        if card_dir.is_dir():
-            for cp in sorted(p for p in card_dir.iterdir()
-                             if p.is_file() and p.suffix == '.md' and p.name != 'README.md'):
-                c_lines = cp.read_text(encoding='utf-8', errors='replace').splitlines()
-                has_h3 = any(level == 3 for _, _, level, _ in parse_headings(c_lines))
-                if not has_h3:
-                    errors.append(f'{card_dir_name}/{cp.name}: expected at least one ### card')
 
     if errors:
         for err in errors:
@@ -1089,95 +712,6 @@ def canon_outline(a, commit):
             print(f'  L{start}-L{end}: {"#" * level} {title}')
 
 
-def _prose_filter_mask(lines):
-    """Return boolean list marking lines to keep in --view prose (True=keep, False=omit)."""
-    n = len(lines)
-    keep = [True] * n
-
-    # 1. Explicit <!-- spec-only --> ... <!-- /spec-only --> blocks
-    in_spec_only = False
-    for idx, line in enumerate(lines):
-        if SPEC_ONLY_START_RE.match(line):
-            in_spec_only = True
-            keep[idx] = False
-            continue
-        if in_spec_only:
-            keep[idx] = False
-            if SPEC_ONLY_END_RE.match(line):
-                in_spec_only = False
-
-    # 2. Markdown table blocks
-    i = 0
-    while i < n - 1:
-        if lines[i].lstrip().startswith('|') and TABLE_SEP_RE.match(lines[i + 1].strip()):
-            keep[i] = False
-            keep[i + 1] = False
-            j = i + 2
-            while j < n and lines[j].lstrip().startswith('|'):
-                keep[j] = False
-                j += 1
-            i = j
-        else:
-            i += 1
-
-    # 3. Terse spec-checklist bursts: short intro ending in ：/: + >=4 terse non-dialogue bullets
-    i = 0
-    while i < n:
-        stripped = lines[i].strip()
-        if (stripped and not HEADING_RE.match(lines[i]) and not BULLET_RE.match(lines[i])
-                and len(stripped) <= 30 and stripped.endswith(('：', ':'))):
-            j = i + 1
-            blank_idx = None
-            if j < n and not lines[j].strip():
-                blank_idx = j
-                j += 1
-            k = j
-            all_terse = True
-            while k < n:
-                bm = BULLET_RE.match(lines[k])
-                if not bm:
-                    break
-                body = bm.group(1).strip()
-                if len(body) > 26 or any(ch in DIALOGUE_QUOTE_CHARS for ch in body):
-                    all_terse = False
-                k += 1
-            bullet_count = k - j
-            if bullet_count >= 4 and all_terse:
-                keep[i] = False
-                if blank_idx is not None:
-                    keep[blank_idx] = False
-                for idx in range(j, k):
-                    keep[idx] = False
-                i = k
-                continue
-        i += 1
-
-    return keep
-
-
-def _print_lines_range(lines, start, end, keep=None):
-    if keep is None:
-        for i in range(start, end + 1):
-            print(f'{i}: {lines[i - 1]}')
-        return
-    i = start
-    while i <= end:
-        if keep[i - 1]:
-            print(f'{i}: {lines[i - 1]}')
-            i += 1
-            continue
-        run_start = i
-        while i <= end and not keep[i - 1]:
-            i += 1
-        run_end = i - 1
-        if any(lines[idx - 1].strip() for idx in range(run_start, run_end + 1)):
-            count = run_end - run_start + 1
-            print(f'... [L{run_start}-L{run_end}: omitted {count} spec lines in --view prose; use --view spec to inspect]')
-        else:
-            for idx in range(run_start, run_end + 1):
-                print(f'{idx}: {lines[idx - 1]}')
-
-
 def canon_read(a, commit):
     world_files = set(paths(a.canon, commit, 'world'))
     req_paths = []
@@ -1190,7 +724,6 @@ def canon_read(a, commit):
     multi = len(req_paths) > 1
     for idx, p in enumerate(req_paths):
         lines = texts[p]
-        keep = _prose_filter_mask(lines) if a.view == 'prose' else None
         if multi:
             if idx:
                 print()
@@ -1211,7 +744,8 @@ def canon_read(a, commit):
             for s_idx, (start, end) in enumerate(matched):
                 if s_idx:
                     print('---')
-                _print_lines_range(lines, start, end, keep)
+                for i in range(start, end + 1):
+                    print(f'{i}: {lines[i - 1]}')
         else:
             if a.start > len(lines):
                 raise ValueError('start exceeds file length')
@@ -1219,7 +753,8 @@ def canon_read(a, commit):
             end = min(len(lines), a.start - 1 + limit)
             if a.lines is None and 0 < len(lines) - end <= 15:
                 end = len(lines)
-            _print_lines_range(lines, a.start, end, keep)
+            for i in range(a.start, end + 1):
+                print(f'{i}: {lines[i - 1]}')
             if end < len(lines):
                 print(f'... {len(lines) - end} more; use --start {end + 1}')
 
@@ -1266,8 +801,6 @@ def main(argv=None):
     r.add_argument('--start', type=positive, default=1)
     r.add_argument('--lines', type=positive, default=None)
     r.add_argument('--section', help='read section(s) matching heading substring')
-    r.add_argument('--view', choices=('spec', 'prose'), default='spec',
-                   help='spec: raw canon (default); prose: omit spec tables and terse checklist bursts')
 
     w = groups.add_parser('workspace', parents=[common_sub])
     actions = w.add_subparsers(dest='cmd', required=True)
@@ -1276,8 +809,6 @@ def main(argv=None):
     z = actions.add_parser('snapshot', parents=[common_sub])
     z.add_argument('name'); z.add_argument('source'); z.add_argument('destination')
     cl = actions.add_parser('clean', parents=[common_sub]); cl.add_argument('name')
-    tm = actions.add_parser('telemetry', parents=[common_sub])
-    tm.add_argument('name'); tm.add_argument('source')
 
     l = groups.add_parser('library', parents=[common_sub])
     l_actions = l.add_subparsers(dest='cmd', required=True)
@@ -1290,14 +821,6 @@ def main(argv=None):
     nt.add_argument('--period'); nt.add_argument('--summary')
     ex = l_actions.add_parser('example', parents=[common_sub])
     ex.add_argument('query', nargs='?', default='')
-    vc = l_actions.add_parser('voice', parents=[common_sub])
-    vc.add_argument('query', nargs='?', default='')
-    ct = l_actions.add_parser('contrast', parents=[common_sub])
-    ct.add_argument('query', nargs='?', default='')
-    sp = l_actions.add_parser('spark', parents=[common_sub])
-    sp.add_argument('--count', type=positive, default=3)
-    sp.add_argument('--seed', default=None, help='optional seed for deterministic draw')
-    sp.add_argument('--no-echo', action='store_true', help='omit street echo bonus line')
     l_actions.add_parser('check', parents=[common_sub])
 
     st = groups.add_parser('status', parents=[common_sub])
@@ -1317,15 +840,6 @@ def main(argv=None):
             if a.cmd == 'example':
                 example_cmd(a)
                 return 0
-            if a.cmd == 'voice':
-                voice_cmd(a)
-                return 0
-            if a.cmd == 'contrast':
-                contrast_cmd(a)
-                return 0
-            if a.cmd == 'spark':
-                spark_cmd(a)
-                return 0
             return check_library(a)
         if a.group == 'workspace':
             if a.cmd == 'list':
@@ -1334,8 +848,6 @@ def main(argv=None):
                         if p.is_dir() and not p.is_symlink() and (p / '.canon-ref').is_file():
                             print(p.name, (p / '.canon-ref').read_text(encoding='utf-8').strip(), sep='\t')
                 return 0
-            if a.cmd == 'telemetry':
-                return telemetry_cmd(a)
             root = within(a.workspace, slug(a.name))
             if a.cmd == 'new':
                 commit = resolve(a.canon, a.ref or 'HEAD')

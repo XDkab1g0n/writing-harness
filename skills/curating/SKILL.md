@@ -16,12 +16,8 @@ description: 完稿驗收後將正文入庫、依真實讀者回饋維護品味�
      `python harness.py library note <篇名> --note "<讀者評語>"`
    - 嚴禁把模型自評或盲讀審稿充當讀者回饋寫入；未讀時 `--note` 維持 `待讀`。
 3. **品味調整**：僅在收到使用者真實讀後回饋時，視其意圖更新 `library/taste.md`（保留作品名稱與具體脈絡）。全檔維持 50 行以內；超限時合併或精簡已穩定內化的舊條目。
-4. **範文精選與表現層採礦（選用）**：
-   - 當使用者特別肯定某段寫法值得作為標竿時，原字節錄至 `library/examples/` 對應主題檔並附簡評，同步更新 `library/examples/README.md` 的標竿表與精確行號（`Lstart–Lend`）。
-   - 若本次有極具代表性的台詞或視知覺，可補 1–2 句至 `library/voices/` 對應角色卡（全檔維持 80 行內）。
-   - 若某輪修訂明確修正了反覆出現的 AI 慣性，可將該處「Before → After」萃取為 1 張精簡 `### ` 卡片存入 `library/contrasts/`。
-   - 若定稿留下值得延續的街頭傳聞或生活痕跡，可於 `library/echoes.md` 補 1 行非正典餘波（全檔維持 50 行內）。
+4. **範文精選（選用）**：僅當使用者特別肯定某段寫法值得作為標竿時，原字節錄至 `library/examples/` 對應主題檔並附簡評，同步更新 `library/examples/README.md` 的標竿表與精確行號（`Lstart–Lend`）。
 5. **驗證、發布與清理**：
-   - 執行 `python harness.py library check`，確認編碼、換行、總目連結、`taste.md`／`echoes.md`／`voices/` 行數、`contrasts/` 與 `storylets/` 卡片結構及範文行號完整性全數通過。
+   - 執行 `python harness.py library check`，確認編碼、換行、總目連結、`taste.md` 行數與範文行號及完整性全數通過。
    - 依使用者授權於 `library/` 內 `git commit`並 `git push`。
    - 確認雲端同步後，依需求執行 `python harness.py workspace clean <story>` 清理已完成的工作區。

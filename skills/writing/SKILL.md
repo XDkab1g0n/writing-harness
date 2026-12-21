@@ -30,7 +30,6 @@ description: 自主構思、創作與修訂小說。
 - 涉及動作、交鋒、能力對決或暴力場面：讀取 [references/combat.md](references/combat.md)
 - 涉及少女群像、日常互動、輕喜劇或情感交流：讀取 [references/ensemble.md](references/ensemble.md)
 - 兩者兼有或日常與戰鬥交錯的題材：兩份皆讀。
-- 需要跨模型選角分工、雙模型首段試寫，或高張力多角對峙即興排演：讀取 [references/casting-and-rehearsal.md](references/casting-and-rehearsal.md)
 
 ## 一、共通創作原則
 
@@ -44,39 +43,35 @@ description: 自主構思、創作與修訂小說。
 
 自主選擇適合本次作品的研究、構思、寫作與修訂方法，不套用僵化結構模板。
 
-**破題與構思：** 若最先想到的只是熟悉的角色表現或安全牌橋段，先停一步——可選用 `library spark` 找跨類張力種子，快速擬出 2–3 個不同切入方向（例如換局外人視角、日常小執念撞上硬阻礙、或交切／文件並置），**先淘汰最四平八穩的那個**，挑讓自己最想寫的切口展開。
+構思時，借鑑 MDA Framework 的體驗設計思維，思考這篇作品最值得享受的地方是什麼，以及人物、技藝、關係、事件與場景如何共同產生這份閱讀體驗。既能從既有設定發現新奇的閱讀樂趣，也能從想要創造的閱讀體驗反向探索所需的場面與設定，發揮不同樂趣彼此襯托、碰撞與轉換的可能性。同時思考怎樣的視角、敘述聲音與切入方式最能放大這份體驗——有時換一個觀看的人或敘述距離，整篇故事就會活起來。
 
-選定切口後，借鑑 MDA Framework 思考這篇最值得享受的閱讀體驗是什麼（哪兩個瞬間要讓讀者覺得痛快、好笑或心裡一動），並讓角色原本的盤算至少受阻一次、逼出臨場反應。動筆時對空間與人物處境心裡有底即可，**不把正文寫成物件盤點表**，為即興發現、感官停留與好玩之處留出充分展開的餘地。
+若最先想到的只是熟悉的角色表現，再往前想一步，找到讓自己也迫不及待想寫的地方。動筆時對空間與人物處境心裡有底，為即興發現留出餘地——對人物剛剛做出的事保持好奇，順著反應追下去，讓好玩的地方充分展開。
 
-起草初稿時，查閱正典優先使用 `--view prose` 隔離規格表與參數清單；按需取用 0–2 張 `library voice` 或 `library example` 抓手感，**初稿階段不預讀 `library/taste.md`**。
+修訂時以實際讀感重讀正文，參照 `library/taste.md`（若存在）校準品味，依上下文判斷哪些地方值得保留、展開或深入改寫。重點檢視：
 
-**修訂：** 以實際讀感重讀正文，參照 `library/taste.md`（若存在）校準品味，依上下文決定保留、展開或改寫。重點檢視：
-
-- **空間與交鋒：** 有沒有讓一般讀者順讀出戲的明顯空間／物理硬傷？對手是否真在達成自身意圖，而不是降智配合？修洞時優先靠換鏡頭或精簡物件解，避免硬塞防禦性盤點句。
-- **群像與對話：** 遮掉名字能否辨識說話者？誰的一句話或舉動改變了對方的反應？
-- **敘述與聲音：** 哪些地方滑回空降解圍、重複打卡或說教尾句等結構安全牌？反過來，哪些地方寫得太乾太趕、少了感官與人物溫度？
-- **節奏與收束：** **哪一瞬值得多停一拍？** 哪裡讀者已經懂了文字卻還停在原地？收尾停在當下餘波是否最有餘韻？
+- **空間與交鋒：** 距離、朝向、手部／武器與傷勢前後是否連貫；對手是否真在搏命或達成自身意圖，交鋒是否由實質動作與物性推進。
+- **群像與對話：** 遮掉名字能否辨識說話者？誰的一句話或一個舉動，改變了另一個人接下來會說什麼、做什麼？
+- **敘述與聲音：** 這篇的視角距離與敘述口吻是否真的貼合人物與題材？哪些段落退回了換到別篇也能照搬的慣性寫法？
+- **節奏與收束：** 哪一瞬值得多停一拍？哪裡讀者已經懂了，文字卻還停在原地？收尾停在哪個動作、反應或情緒上最有餘韻？
 
 重視原創性、意外性、具體性與作品的獨特魅力。使用繁體中文，依使用者要求直接交付小說正文或其他創作成果。
 
 ## 三、工作區與正典操作
 
-以使用者的創作意圖為起點。透過 `harness.py` 建立故事工作區並以鎖定版本的正典（`.canon-ref`）按需取用原文；研究後可視需要將本次關鍵事實與路徑濃縮至 `workspace/<slug>/brief.md`（10–20 行），避免多輪修訂重查正典：
+以使用者的創作意圖為起點。透過 `harness.py` 建立故事工作區並以鎖定版本的正典（`.canon-ref`）按需取用原文；研究後可將本次關鍵事實與路徑濃縮至 `workspace/<slug>/brief.md`（10–20 行），避免多輪修訂重查正典：
 
 ```sh
 python harness.py workspace new <slug>
-python harness.py library spark [--count 3] [--seed S]   # 選用：抽張力種子與可選餘波
 python harness.py canon tree [scope] --meta --story <slug>
 python harness.py canon search "<關鍵詞>" [--exclude history] [--regex] --story <slug>
 python harness.py canon outline <path...> --story <slug>
-python harness.py canon read <path...> [--section "<標題>"] --view prose --story <slug>
-python harness.py library voice [角色名]                  # 選用：取 1–2 張非正典語體卡
-python harness.py library example [關鍵詞]                # 選用：讀 0–1 段抓手感
+python harness.py canon read <path...> [--section "<標題>"] --story <slug>
+python harness.py library example [關鍵詞]        # 選讀 0–1 段抓手感
 python harness.py workspace snapshot <slug> draft.md v1.md
 ```
 
-預設由單一作者完成；作品總目（`library/stories/README.md`）與範文按需選讀，`workspace telemetry` 與 `library contrast` 僅供偶爾參照、不綁入必跑流程，初稿階段不預讀 `library/taste.md`。
+預設由單一作者完成；作品總目（`library/stories/README.md`）與範文按需選讀，初稿階段不預讀 `library/taste.md`。
 
-交由 [reading](../reading/SKILL.md) 獨立盲讀時，**必須傳遞：正文路徑、使用者要求、回饋輸出路徑（如 `workspace/<slug>/feedback-v1.md`）與可用的 `library/taste.md`**；由作者判斷如何採納回饋。作品經使用者驗收或給出真實讀後回饋後，改依 [curating](../curating/SKILL.md) 辦理入庫、口味調整與工作區清理。
+需要獨立盲讀時，交由 [reading](../reading/SKILL.md)，**必須傳遞：正文路徑、使用者要求、回饋輸出路徑（如 `workspace/<slug>/feedback-v1.md`）與可用的 `library/taste.md`**；由作者判斷如何採納回饋。作品經使用者驗收或給出真實讀後回饋後，改依 [curating](../curating/SKILL.md) 辦理入庫、口味調整與工作區清理。
 
-正典一致性由作者負責；篇幅較長或涉及多角色擔心漏看時，可於乾淨上下文單獨委派一次正典核對：必須透過 `--story <slug>` 與 **`--view spec`**（預設）讀取鎖定版本，與 reading 分開，且**只輸出「衝突清單（正文引句＋正典路徑與行號）」**，不混入文學點評或回貼正典全文，不必每輪修訂重查。
+正典一致性由作者負責；篇幅較長或涉及多角色擔心漏看時，可於乾淨上下文單獨委派一次正典核對：必須透過 `--story <slug>` 讀取鎖定版本，與 reading 分開，且**只輸出「衝突清單（正文引句＋正典路徑與行號）」**，不混入文學點評或回貼正典全文，不必每輪修訂重查。
