@@ -58,7 +58,7 @@ description: 自主構思、創作與修訂小說。
 
 ## 三、工作區與正典操作
 
-以使用者的創作意圖為起點。透過 `harness.py` 建立故事工作區並以鎖定版本的正典（`.canon-ref`）按需取用原文；研究後可將本次關鍵事實與路徑濃縮至 `workspace/<slug>/brief.md`（10–20 行），避免多輪修訂重查正典：
+以使用者的創作意圖為起點。透過 `harness.py` 建立故事工作區並以鎖定版本的正典（`.canon-ref`）按需取用原文：
 
 ```sh
 python harness.py workspace new <slug>
@@ -72,6 +72,6 @@ python harness.py workspace snapshot <slug> draft.md v1.md
 
 預設由單一作者完成；作品總目（`library/stories/README.md`）與範文按需選讀，初稿階段不預讀 `library/taste.md`。
 
-需要獨立盲讀時，交由 [reading](../reading/SKILL.md)，**必須傳遞：正文路徑、使用者要求、回饋輸出路徑（如 `workspace/<slug>/feedback-v1.md`）與可用的 `library/taste.md`**；由作者判斷如何採納回饋。作品經使用者驗收或給出真實讀後回饋後，改依 [curating](../curating/SKILL.md) 辦理入庫、口味調整與工作區清理。
+需要獨立盲讀時，交由 [reading](../reading/SKILL.md)，**必須傳遞：正文路徑、使用者要求、回饋輸出路徑（如 `workspace/<slug>/feedback-v1.md`）與可用的 `library/taste.md`**；若獨立子代理處於隔離環境無法共檔讀寫，改由宿主直接內嵌「使用者要求、正文全文，以及置於文末並標明讀完正文後再參照的 `library/taste.md` 原文」（嚴禁夾帶正典、作者構思、前版稿件或自評），並將子代理回傳的完整回饋原文寫入 `workspace/<slug>/feedback-vN.md`。由作者判斷如何採納回饋。作品經使用者驗收或給出真實讀後回饋後，改依 [curating](../curating/SKILL.md) 辦理入庫、口味調整與工作區清理。
 
 正典一致性由作者負責；篇幅較長或涉及多角色擔心漏看時，可於乾淨上下文單獨委派一次正典核對：必須透過 `--story <slug>` 讀取鎖定版本，與 reading 分開，且**只輸出「衝突清單（正文引句＋正典路徑與行號）」**，不混入文學點評或回貼正典全文，不必每輪修訂重查。
