@@ -17,6 +17,7 @@ MD_LINK_RE = re.compile(r'\[[^\]]+\]\([^)]+\)')
 EXAMPLE_ITEM_RE = re.compile(r'`([^`]+)`[（(]`L(\d+)[–-]L(\d+)`[）)](?:[：:]\s*(.*))?')
 STORY_COUNT_RE = re.compile(r'(收錄全部\s*)\d+(\s*篇)')
 BAD_TITLE_CHARS = set('/\\:\r\n|)#[]*?<>"')
+DEFAULT_READ_BYTES = 7000
 
 
 def default_root(env_name, name):
@@ -722,12 +723,35 @@ def canon_read(a, commit):
         req_paths.append(p)
     texts = batch_read(a.canon, commit, req_paths)
     multi = len(req_paths) > 1
+    budget = None if a.full else a.max_bytes
+    used_bytes = 0
+    emitted_any = False
+
+    def emit(text):
+        nonlocal used_bytes, emitted_any
+        size = len((text + '\n').encode('utf-8'))
+        if budget is not None and emitted_any and used_bytes + size > budget:
+            return False
+        print(text)
+        used_bytes += size
+        emitted_any = True
+        return True
+
     for idx, p in enumerate(req_paths):
         lines = texts[p]
         if multi:
+            header = ('' if not idx else '\n') + f'==> {p} <=='
+            header_size = len((header + '\n').encode('utf-8'))
+            if budget is not None and emitted_any and used_bytes + header_size > budget:
+                unread = ', '.join(req_paths[idx:])
+                print(f'... output budget reached; unread files: {unread}; read separately or use --full')
+                return
             if idx:
                 print()
+                used_bytes += 1
             print(f'==> {p} <==')
+            used_bytes += len(f'==> {p} <==\n'.encode('utf-8'))
+            emitted_any = True
         if a.section:
             q = a.section.casefold()
             spans = parse_headings(lines)
@@ -742,10 +766,13 @@ def canon_read(a, commit):
             if not matched:
                 raise ValueError(f'section not found in {p}: {a.section}')
             for s_idx, (start, end) in enumerate(matched):
-                if s_idx:
-                    print('---')
+                if s_idx and not emit('---'):
+                    print(f'... output budget reached in {p}; use --start {start} or --full')
+                    return
                 for i in range(start, end + 1):
-                    print(f'{i}: {lines[i - 1]}')
+                    if not emit(f'{i}: {lines[i - 1]}'):
+                        print(f'... output budget reached in {p}; use --start {i} or --full')
+                        return
         else:
             if a.start > len(lines):
                 raise ValueError('start exceeds file length')
@@ -753,8 +780,18 @@ def canon_read(a, commit):
             end = min(len(lines), a.start - 1 + limit)
             if a.lines is None and 0 < len(lines) - end <= 15:
                 end = len(lines)
+            stopped_at = None
             for i in range(a.start, end + 1):
-                print(f'{i}: {lines[i - 1]}')
+                if not emit(f'{i}: {lines[i - 1]}'):
+                    stopped_at = i
+                    break
+            if stopped_at is not None:
+                rem = len(lines) - stopped_at + 1
+                print(f'... {rem} more in {p} (budget reached); use --start {stopped_at} (or --section / --full)')
+                if idx + 1 < len(req_paths):
+                    unread = ', '.join(req_paths[idx + 1:])
+                    print(f'... unread files: {unread}')
+                return
             if end < len(lines):
                 print(f'... {len(lines) - end} more; use --start {end + 1}')
 
@@ -801,6 +838,9 @@ def main(argv=None):
     r.add_argument('--start', type=positive, default=1)
     r.add_argument('--lines', type=positive, default=None)
     r.add_argument('--section', help='read section(s) matching heading substring')
+    r.add_argument('--max-bytes', type=positive, default=DEFAULT_READ_BYTES,
+                   help='UTF-8 byte budget per read call to avoid silent tool truncation')
+    r.add_argument('--full', action='store_true', help='disable output byte budget')
 
     w = groups.add_parser('workspace', parents=[common_sub])
     actions = w.add_subparsers(dest='cmd', required=True)

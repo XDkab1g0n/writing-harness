@@ -49,8 +49,8 @@ python harness.py status --fetch
 python harness.py workspace new my-story
 python harness.py canon tree characters/sakuya-yukina --meta --story my-story
 python harness.py canon search "銀色幽靈 假釋" --exclude history --story my-story
-python harness.py canon outline characters/sakuya-yukina/equipment/zero-night.md --story my-story
-python harness.py canon read characters/navigator/profile.md --section 能力 --story my-story
+python harness.py canon outline characters/sakuya-yukina/equipment.md --story my-story
+python harness.py canon read characters/sakuya-yukina/profile.md --section 校園 --story my-story
 python harness.py library example 熱牛奶
 python harness.py workspace snapshot my-story draft.md v1.md
 python harness.py library archive my-story draft.md 篇名 --period "18 歲現在篇" --summary "故事摘要"
@@ -66,7 +66,7 @@ python harness.py library check
 | canon tree [scope] --depth N --limit N [--meta] | 語義目錄探索，預設深度 2、80 筆；`--meta` 附行數與標題 |
 | canon search QUERY [--scope PATH] [--exclude PATH] [--regex \| --any] --limit N --order files/path | 批次檢索正典，預設多詞 AND 與跨檔首輪覆蓋 |
 | canon outline PATH... | 列出正典檔案的標題層級與起訖行號（可多檔） |
-| canon read PATH... [--start N --lines N \| --section QUERY] | 批次讀取正典原文或指定章節，預設 100 行（剩 ≤15 行自動補齊） |
+| canon read PATH... [--start N --lines N \| --section QUERY] [--max-bytes N \| --full] | 批次讀取正典原文或指定章節，預設 100 行（剩 ≤15 行自動補齊）與 7,000 bytes 預算保護，避免長段遭宿主靜默截斷 |
 | workspace new NAME | 建立稿件目錄，固定正典 commit |
 | workspace list | 列出作品與正典版本 |
 | workspace snapshot NAME SOURCE DESTINATION | 保存 Markdown 稿件版本，不覆寫 |

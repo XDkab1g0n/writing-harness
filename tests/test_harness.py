@@ -464,3 +464,30 @@ class HarnessTests(unittest.TestCase):
                         '--library', str(self.lib), 'status', '--fetch'])
         self.assertEqual(rc2, 0)
         self.assertIn('library\t-\tlocal-only\tlocal', out2.getvalue())
+
+    def test_read_byte_budget_and_full_override(self):
+        long_p = '雪奈愛吃焦糖布丁。' * 120
+        self.add_search_files({
+            'dense1.md': f'# 密一\n{long_p}\n{long_p}\n{long_p}\n{long_p}\n',
+            'dense2.md': '# 密二\n尾檔內容\n',
+        })
+        rc, out, _ = self.call('canon', 'read', 'characters/yukina/dense1.md', 'characters/yukina/dense2.md',
+                               '--max-bytes', '4000')
+        self.assertEqual(rc, 0)
+        self.assertIn('2: ', out)
+        self.assertIn('budget reached', out)
+        self.assertIn('use --start 3', out)
+        self.assertIn('unread files: world/characters/yukina/dense2.md', out)
+        self.assertNotIn('尾檔內容', out)
+
+        rc_cont, out_cont, _ = self.call('canon', 'read', 'characters/yukina/dense1.md', '--start', '3',
+                                         '--max-bytes', '4000')
+        self.assertEqual(rc_cont, 0)
+        self.assertIn('3: ', out_cont)
+
+        rc_full, out_full, _ = self.call('canon', 'read', 'characters/yukina/dense1.md', 'characters/yukina/dense2.md',
+                                         '--full')
+        self.assertEqual(rc_full, 0)
+        self.assertIn('5: ', out_full)
+        self.assertIn('尾檔內容', out_full)
+        self.assertNotIn('budget reached', out_full)
