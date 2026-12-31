@@ -26,7 +26,7 @@ description: 自主構思、創作與修訂小說。
 - 涉及動作、交鋒、能力對決或暴力場面：讀取 [references/combat.md](references/combat.md)
 - 涉及少女群像、日常互動、輕喜劇或情感交流：讀取 [references/ensemble.md](references/ensemble.md)
 - 兩者兼有或日常與戰鬥交錯的題材：兩份皆讀。
-- 需先對齊方向、處理多空間調度，或採「先立骨架再補血肉」分階段創作時：讀取 [references/skeleton-first.md](references/skeleton-first.md)。
+- 採「先立骨架再補血肉」分階段創作時：讀取 [references/skeleton-first.md](references/skeleton-first.md)。
 
 ## 一、共通創作原則
 
@@ -40,9 +40,9 @@ description: 自主構思、創作與修訂小說。
 
 自主選擇適合本次作品的研究、構思、寫作與修訂方法，不套用僵化結構模板。
 
-構思時先想清楚這篇最過癮、最值得享受的核心體驗是什麼——一場痛快華麗的戰鬥、一段鮮活的群像互動，或一種冷硬荒誕的處境，皆以好看為準。就算抽掉主角，這個場子與對手原本也在幹自己的事：接到「展示角色強大、可愛或特定玩法」這類抽象需求時，先轉譯成真實運轉的具體事件與空間約束，不搭「只為主角報幕、念戰術簡報」的紙板舞台；寫壓倒性交鋒時，也主動權衡場內局中人或對手視角是否比全知吹捧更有力。區分「空洞的套路打卡」與「角色原本的魅力」：不必為了求新而迴避角色最討喜的本領與直覺反應，動筆時把設定名詞、能力機制與人設標籤全數轉化為畫面、聲音、時間差與行動反應，不借旁白或反派之口直接解說。
+構思時先想清楚這篇最過癮、最值得享受的核心體驗是什麼——一場痛快華麗的戰鬥、一段鮮活的群像互動，或一種冷硬荒誕的處境，皆以好看為準。區分「空洞的套路打卡」與「角色原本的魅力」：不必為了求新而迴避角色最討喜的本領與直覺反應。動筆時對空間尺度與人物處境心裡有底，為即興發現留出餘地，順著場面的動勢與角色的當下反應展開，讓好玩的地方充分發亮。
 
-登場人數服從篇幅與核心樂趣，不為了展示正典而硬湊複數陣營或全員集合；其餘熟人以隻字片語輕帶或留白即可。若題材開放、篇幅偏長或涉及複雜空間調度，依 [references/skeleton-first.md](references/skeleton-first.md) 先於工作區建立分鏡型 `skeleton.md`（鎖定鏡頭權重、空間物件、轉折節拍與退場銜接，互動創作時可先請使用者拍板），再專心寫 `draft.md`；單一焦點或命題明確的篇幅直接動筆。
+登場人數服從篇幅與核心樂趣，不為了展示正典而硬湊複數陣營或全員集合；其餘熟人以隻字片語輕帶或留白即可。若題材開放、篇幅偏長、涉及複雜空間調度，或採分階段互動創作，依 [references/skeleton-first.md](references/skeleton-first.md) 先寫 `skeleton.md` 把具體分鏡節拍一次決策完，再專心補寫 `draft.md`；單一焦點或命題明確的篇幅直接動筆。
 
 修訂時以實際讀感重讀正文，參照 `library/taste.md`（若存在）校準品味，敢於從整篇閱讀體驗出發做刪改或重寫，而不把修稿做成交代細節的校對。重點檢視：
 
@@ -63,11 +63,11 @@ python harness.py canon tree [scope] --meta --story <slug>
 python harness.py canon search "<關鍵詞>" [--exclude history] [--regex] --story <slug>
 python harness.py canon outline <path...> --story <slug>
 python harness.py canon read <path...> [--section "<標題>"] --story <slug>
-python harness.py library example [關鍵詞]        # 讀完正典、動筆前抽讀 1 段校準語感
+python harness.py library example [關鍵詞]        # 選讀 0–1 段抓手感
 python harness.py workspace snapshot <slug> draft.md v1.md
 ```
 
-預設由單一作者於獨立乾淨的上下文完成（避免前篇慣性外溢；若 `skeleton.md` 歷經大幅改向，正文亦宜於乾淨上下文依定案骨架動筆，避免被否決的舊構思殘留干擾）；讀完大量正典、動筆前建議依題材抽讀 1 段 `library example` 校準小說語感（作品總目 `library/stories/README.md` 按需選讀），初稿階段不預讀 `library/taste.md`。
+預設由單一作者於獨立乾淨的上下文完成（避免前篇慣性外溢；若 `skeleton.md` 歷經大幅改向，正文亦宜於乾淨上下文依定案骨架動筆，避免被否決的舊構思殘留干擾）；作品總目（`library/stories/README.md`）與範文按需選讀，初稿階段不預讀 `library/taste.md`。
 
 需要獨立盲讀時，交由 [reading](../reading/SKILL.md)，**必須傳遞：正文路徑、使用者要求、回饋輸出路徑（如 `workspace/<slug>/feedback-v1.md`）與可用的 `library/taste.md`**；若獨立子代理處於隔離環境無法共檔讀寫，改由宿主直接內嵌「使用者要求、正文全文，以及置於文末並標明讀完正文後再參照的 `library/taste.md` 原文」（嚴禁夾帶正典、作者構思／骨架、前版稿件或自評），並將子代理回傳的完整回饋原文寫入 `workspace/<slug>/feedback-vN.md`。由作者判斷如何採納回饋。作品經使用者驗收或給出真實讀後回饋後，改依 [curating](../curating/SKILL.md) 辦理入庫、口味調整與工作區清理。
 
