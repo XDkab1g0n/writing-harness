@@ -49,8 +49,8 @@ python harness.py status --fetch
 python harness.py workspace new my-story
 python harness.py canon tree characters/sakuya-yukina --meta --story my-story
 python harness.py canon search "銀色幽靈 假釋" --exclude history --story my-story
-python harness.py canon outline characters/sakuya-yukina/equipment.md --story my-story
-python harness.py canon read characters/sakuya-yukina/profile.md --section 校園 --story my-story
+python harness.py canon outline characters/kamishiro-tsubaki.md --story my-story
+python harness.py canon read characters/kamishiro-tsubaki.md --section 與雪奈 --story my-story
 python harness.py library example 熱牛奶
 python harness.py workspace snapshot my-story draft.md v1.md
 python harness.py library archive my-story draft.md 篇名 --period "18 歲現在篇" --summary "故事摘要"
@@ -66,7 +66,7 @@ python harness.py library check
 | canon tree [scope] --depth N --limit N [--meta] | 語義目錄探索，預設深度 2、80 筆；`--meta` 附行數與標題 |
 | canon search QUERY [--scope PATH] [--exclude PATH] [--regex \| --any] --limit N --order files/path | 批次檢索正典，預設多詞 AND 與跨檔首輪覆蓋 |
 | canon outline PATH... | 列出正典檔案的標題層級與起訖行號（可多檔） |
-| canon read PATH... [--start N --lines N \| --section QUERY] [--max-bytes N \| --full] | 批次讀取正典原文或指定章節，預設 100 行（剩 ≤15 行自動補齊）與 7,000 bytes 預算保護，避免長段遭宿主靜默截斷 |
+| canon read PATH... [--section QUERY] [--start N] [--lines N] [--max-bytes N] [--resume N] | 依指定順序完整讀取檔案或章節，附原始行號。只在明確要求時限制輸出。 |
 | workspace new NAME | 建立稿件目錄，固定正典 commit |
 | workspace list | 列出作品與正典版本 |
 | workspace snapshot NAME SOURCE DESTINATION | 保存 Markdown 稿件版本，不覆寫 |
@@ -81,6 +81,19 @@ python harness.py library check
 搜尋預設 `--order files`。掃完指定範圍後，每檔先取一筆，優先顯示命中的標題、其次正文，再逐輪補其他命中。只命中連結的檔案也參與首輪；推定為純導覽的結果排在顯示清單末尾，以 `[nav]` 標記。導覽用來找原文，不算另一份設定。
 
 若結果截斷，末行會列出剩餘筆數、已顯示檔數與完整列出的 `--limit`。可縮小 `--scope` 至單一檔案，或用 `canon read PATH --start N --lines N` 讀上下文。需要原始路徑、行號順序和未標記的輸出時，加 `--order path`。
+
+### 讀取正典原文
+
+`tree`、`search` 和 `outline` 用來找位置。`read` 預設輸出所選原文，不限行數或位元組。使用 `--story` 時，請依該篇鎖定版本的目錄選取路徑。以下範例使用《雪奈》散文重構版。
+
+```sh
+python harness.py canon read characters/sakuya-yukina/profile.md characters/sakuya-yukina/combat.md
+python harness.py canon read characters/sakuya-yukina/profile.md --section 校園
+```
+
+`--section` 比對標題中的字串，包含子節，重疊處只印一次。`--start N` 從每份文件的原始第 N 行起選取，`--lines N` 每份最多取 N 行。可搭配章節使用。
+
+若宿主會截斷長輸出，可自行加 `--max-bytes N` 分頁。每頁以 UTF-8 計算，保留完整行，至少輸出一行，續讀提示另計。多檔續讀時保持版本、路徑順序與選取條件不變，依提示加入或更新 `--resume N`，跳過整批已輸出的 N 行原文。舊指令的 `--full` 仍可用，會忽略 `--max-bytes`。
 
 ## 測試
 

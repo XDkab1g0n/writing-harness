@@ -17,7 +17,6 @@ MD_LINK_RE = re.compile(r'\[[^\]]+\]\([^)]+\)')
 EXAMPLE_ITEM_RE = re.compile(r'`([^`]+)`[（(]`L(\d+)[–-]L(\d+)`[）)](?:[：:]\s*(.*))?')
 STORY_COUNT_RE = re.compile(r'(收錄全部\s*)\d+(\s*篇)')
 BAD_TITLE_CHARS = set('/\\:\r\n|)#[]*?<>"')
-DEFAULT_READ_BYTES = 7000
 
 
 def default_root(env_name, name):
@@ -691,7 +690,7 @@ def canon_tree(a, commit):
         print(f'... {len(entries) - a.limit} more; narrow scope or increase --limit')
 
 
-def canon_outline(a, commit):
+def _requested_files(a, commit):
     world_files = set(paths(a.canon, commit, 'world'))
     req_paths = []
     for raw in a.paths:
@@ -699,7 +698,11 @@ def canon_outline(a, commit):
         if p not in world_files:
             raise ValueError(f'not a canon Markdown file: {raw}')
         req_paths.append(p)
-    texts = batch_read(a.canon, commit, req_paths)
+    return req_paths, batch_read(a.canon, commit, req_paths)
+
+
+def canon_outline(a, commit):
+    req_paths, texts = _requested_files(a, commit)
     for idx, p in enumerate(req_paths):
         if idx:
             print()
@@ -713,95 +716,76 @@ def canon_outline(a, commit):
             print(f'  L{start}-L{end}: {"#" * level} {title}')
 
 
+def _read_selection(path, lines, section, start):
+    """Select source line numbers and section boundaries before paginating."""
+    if section is None:
+        if start > len(lines):
+            raise ValueError(f'start exceeds file length in {path}')
+        return range(start, len(lines) + 1), set()
+
+    query = section.casefold()
+    if not query.strip():
+        raise ValueError('section must not be empty')
+    numbers = []
+    boundaries = set()
+    covered = 0
+    for first, last, level, title in parse_headings(lines):
+        if first <= covered or query not in f'{"#" * level} {title}'.casefold():
+            continue
+        covered = last  # A matched parent already includes its descendants.
+        boundaries.add(first)
+        numbers.extend(range(max(first, start), last + 1))
+    if not covered:
+        raise ValueError(f'section not found in {path}: {section}')
+    if not numbers:
+        raise ValueError(f'start exceeds matched section in {path}: {section}')
+    return numbers, boundaries
+
+
 def canon_read(a, commit):
-    world_files = set(paths(a.canon, commit, 'world'))
-    req_paths = []
-    for raw in a.paths:
-        p = scope_path(raw)
-        if p not in world_files:
-            raise ValueError(f'not a canon Markdown file: {raw}')
-        req_paths.append(p)
-    texts = batch_read(a.canon, commit, req_paths)
+    req_paths, texts = _requested_files(a, commit)
+    # Validate the whole request before printing anything, even on a short page.
+    selections = [_read_selection(p, texts[p], a.section, a.start) for p in req_paths]
     multi = len(req_paths) > 1
     budget = None if a.full else a.max_bytes
-    used_bytes = 0
-    emitted_any = False
+    section = f'--section "{a.section}" ' if a.section else ''
+    used = 0
+    offset = 0  # Number of selected source lines in preceding files.
+    for idx, (numbers, boundaries) in enumerate(selections):
+        path = req_paths[idx]
+        stop = len(numbers) if a.lines is None else min(a.lines, len(numbers))
+        begin = max(0, a.resume - offset)
+        if begin >= stop:
+            offset += stop
+            continue
 
-    def emit(text):
-        nonlocal used_bytes, emitted_any
-        size = len((text + '\n').encode('utf-8'))
-        if budget is not None and emitted_any and used_bytes + size > budget:
-            return False
-        print(text)
-        used_bytes += size
-        emitted_any = True
-        return True
-
-    for idx, p in enumerate(req_paths):
-        lines = texts[p]
-        if multi:
-            header = ('' if not idx else '\n') + f'==> {p} <=='
-            header_size = len((header + '\n').encode('utf-8'))
-            if budget is not None and emitted_any and used_bytes + header_size > budget:
-                unread = ', '.join(req_paths[idx:])
-                print(f'... output budget reached; unread files: {unread}; read separately or use --full')
-                return
-            if idx:
-                print()
-                used_bytes += 1
-            print(f'==> {p} <==')
-            used_bytes += len(f'==> {p} <==\n'.encode('utf-8'))
-            emitted_any = True
-        if a.section:
-            q = a.section.casefold()
-            spans = parse_headings(lines)
-            matched = []
-            covered_until = 0
-            for start, end, level, title in spans:
-                if start <= covered_until:
-                    continue
-                if q in f'{"#" * level} {title}'.casefold():
-                    matched.append((start, end))
-                    covered_until = end
-            if not matched:
-                raise ValueError(f'section not found in {p}: {a.section}')
-            remaining_spans = [(max(start, a.start), end) for start, end in matched if end >= a.start]
-            if not remaining_spans:
-                raise ValueError(f'start exceeds matched section in {p}: {a.section}')
-            sec_lines_emitted = 0
-            for s_idx, (start, end) in enumerate(remaining_spans):
-                if s_idx and not emit('---'):
-                    print(f'... output budget reached in {p}; use --section "{a.section}" --start {start} (or --full)')
-                    return
-                for i in range(start, end + 1):
-                    if a.lines is not None and sec_lines_emitted >= a.lines:
-                        print(f'... more in {p} section; use --section "{a.section}" --start {i}')
-                        return
-                    if not emit(f'{i}: {lines[i - 1]}'):
-                        print(f'... output budget reached in {p}; use --section "{a.section}" --start {i} (or --full)')
-                        return
-                    sec_lines_emitted += 1
-        else:
-            if a.start > len(lines):
-                raise ValueError('start exceeds file length')
-            limit = 100 if a.lines is None else a.lines
-            end = min(len(lines), a.start - 1 + limit)
-            if a.lines is None and 0 < len(lines) - end <= 15:
-                end = len(lines)
-            stopped_at = None
-            for i in range(a.start, end + 1):
-                if not emit(f'{i}: {lines[i - 1]}'):
-                    stopped_at = i
-                    break
-            if stopped_at is not None:
-                rem = len(lines) - stopped_at + 1
-                print(f'... {rem} more in {p} (budget reached); use --start {stopped_at} (or --section / --full)')
+        for pos in range(begin, stop):
+            n = numbers[pos]
+            prefix = ''
+            if pos == begin and multi:
+                prefix = ('\n' if offset > a.resume else '') + f'==> {path} <==\n'
+            elif pos > begin and n in boundaries:
+                prefix = '---\n'
+            # Keep headings and separators with the next complete source line.
+            row = f'{prefix}{n}: {texts[path][n - 1]}\n'
+            size = len(row.encode('utf-8')) if budget is not None else 0
+            if budget is not None and used and used + size > budget:
+                if multi or a.lines is not None or a.resume:
+                    print(f'... budget reached in {path} before line {n}, '
+                          f'repeat request with --resume {offset + pos}')
+                else:
+                    print(f'... budget reached in {path}; use {section}--start {n}')
                 if idx + 1 < len(req_paths):
-                    unread = ', '.join(req_paths[idx + 1:])
-                    print(f'... unread files: {unread}')
+                    print(f'... unread files: {", ".join(req_paths[idx + 1:])}')
                 return
-            if end < len(lines):
-                print(f'... {len(lines) - end} more; use --start {end + 1}')
+            sys.stdout.write(row)
+            used += size
+
+        if stop < len(numbers):
+            print(f'... {len(numbers) - stop} more in {path}; use {section}--start {numbers[stop]} for this file')
+        offset += stop
+    if a.resume and a.resume >= offset:
+        raise ValueError('resume exceeds selected content')
 
 
 def main(argv=None):
@@ -841,14 +825,17 @@ def main(argv=None):
     o = commands.add_parser('outline', parents=[common_sub])
     o.add_argument('paths', nargs='+')
 
-    r = commands.add_parser('read', parents=[common_sub])
+    r = commands.add_parser('read', parents=[common_sub],
+                            description='Read complete canon files or matching sections by default.')
     r.add_argument('paths', nargs='+')
-    r.add_argument('--start', type=positive, default=1)
-    r.add_argument('--lines', type=positive, default=None)
+    r.add_argument('--start', type=positive, default=1, help='first source line to consider in each file')
+    r.add_argument('--lines', type=positive, help='select at most N matching lines per file', metavar='N')
     r.add_argument('--section', help='read section(s) matching heading substring')
-    r.add_argument('--max-bytes', type=positive, default=DEFAULT_READ_BYTES,
-                   help='UTF-8 byte budget per read call to avoid silent tool truncation')
-    r.add_argument('--full', action='store_true', help='disable output byte budget')
+    r.add_argument('--max-bytes', type=positive, metavar='N',
+                   help='optional UTF-8 page target, always returning at least one complete line')
+    r.add_argument('--resume', type=positive, default=0, metavar='N',
+                   help='resume the same request after N selected lines across all files')
+    r.add_argument('--full', action='store_true', help='ignore --max-bytes (already the default)')
 
     w = groups.add_parser('workspace', parents=[common_sub])
     actions = w.add_subparsers(dest='cmd', required=True)

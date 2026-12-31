@@ -1,6 +1,7 @@
 import contextlib
 import io
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import unittest
@@ -465,6 +466,20 @@ class HarnessTests(unittest.TestCase):
         self.assertEqual(rc2, 0)
         self.assertIn('library\t-\tlocal-only\tlocal', out2.getvalue())
 
+    def test_read_is_complete_by_default(self):
+        long_line = '雪奈戴著耳機。' * 400
+        body = ['# 雪奈', long_line, long_line, *[f'段落 {i}' for i in range(130)]]
+        self.add_search_files({'long.md': '\n'.join(body) + '\n', 'end.md': '# 雪奈\n尾檔\n'})
+        paths = ('characters/yukina/long.md', 'characters/yukina/end.md')
+        expected = ('==> world/characters/yukina/long.md <==\n'
+                    + ''.join(f'{i}: {line}\n' for i, line in enumerate(body, 1))
+                    + '\n==> world/characters/yukina/end.md <==\n1: # 雪奈\n2: 尾檔\n')
+        for options in [(), ('--full',), ('--section', '雪奈'), ('--max-bytes', '1', '--full')]:
+            with self.subTest(options=options):
+                rc, out, err = self.call('canon', 'read', *paths, *options)
+                self.assertEqual(rc, 0, err)
+                self.assertEqual(out, expected)
+
     def test_read_byte_budget_and_full_override(self):
         long_p = '雪奈愛吃焦糖布丁。' * 120
         self.add_search_files({
@@ -476,7 +491,9 @@ class HarnessTests(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn('2: ', out)
         self.assertIn('budget reached', out)
-        self.assertIn('use --start 3', out)
+        self.assertIn('before line 3', out)
+        self.assertIn('--resume 2', out)
+        self.assertNotIn('--start', out)
         self.assertIn('unread files: world/characters/yukina/dense2.md', out)
         self.assertNotIn('尾檔內容', out)
 
@@ -519,3 +536,74 @@ class HarnessTests(unittest.TestCase):
         self.assertIn('5: ', out3)
         self.assertNotIn('不該出現', out3)
         self.assertNotIn('budget reached', out3)
+
+    def test_read_batch_pages_keep_file_and_line_order(self):
+        self.add_search_files({
+            'a.md': '# A\n## 同節\n第一段\n### 同節副標\n第二段\n## 略\n不要\n## 同節\n第三段\n',
+            'b.md': '# B\n## 同節\n第四段\n第五段\n第六段\n第七段\n第八段\n',
+        })
+        args = ('canon', 'read', 'characters/yukina/a.md', 'characters/yukina/b.md')
+        for options in [(), ('--section', '同節'), ('--start', '2', '--lines', '3'),
+                        ('--section', '同節', '--start', '3', '--lines', '4')]:
+            rc, complete, err = self.call(*args, *options)
+            self.assertEqual(rc, 0, err)
+            expected = self.source_rows(complete)
+            for size in (1, 81, 143):
+                with self.subTest(options=options, size=size):
+                    actual = []
+                    resume = ()
+                    for _ in range(len(expected)):
+                        rc, page, err = self.call(*args, *options, '--max-bytes', str(size), *resume)
+                        self.assertEqual(rc, 0, err)
+                        rows = self.source_rows(page)
+                        self.assertTrue(rows)
+                        actual.extend(rows)
+                        next_page = re.search(r'--resume (\d+)', page)
+                        if not next_page:
+                            self.assertNotIn('budget reached', page)
+                            break
+                        self.assertEqual(int(next_page[1]), len(actual))
+                        resume = ('--resume', next_page[1])
+                    else:
+                        self.fail('pagination did not terminate')
+                    self.assertEqual(actual, expected)
+
+    @staticmethod
+    def source_rows(output):
+        rows = []
+        path = None
+        for text in output.splitlines():
+            if text.startswith('==> '):
+                path = text
+            elif re.match(r'^\d+: ', text):
+                rows.append((path, text))
+        return rows
+
+    def test_read_section_ranges_and_missing_heading(self):
+        self.add_search_files({
+            'a.md': '# A\n## 目標\na\n### 目標子節\nb\n## 略\nx\n## 目標\nc\n',
+            'b.md': '# B\n## 目標\nd\ne\nf\n',
+        })
+        args = ('canon', 'read', 'characters/yukina/a.md', 'characters/yukina/b.md')
+        rc, out, err = self.call(*args, '--section', '目標', '--start', '3', '--lines', '5')
+        self.assertEqual(rc, 0, err)
+        self.assertEqual([text for _, text in self.source_rows(out)],
+                         ['3: a', '4: ### 目標子節', '5: b', '8: ## 目標', '9: c', '3: d', '4: e', '5: f'])
+        self.assertEqual(out.count('---\n'), 1)
+        rc, out, err = self.call(*args, '--section', '目標子節')
+        self.assertEqual(rc, 1)
+        self.assertEqual(out, '')
+        self.assertIn('section not found', err)
+
+    def test_read_resume_stays_inside_requested_range(self):
+        args = ('canon', 'read', 'characters/yukina/personality.md', '--lines', '2')
+        rc, first, err = self.call(*args, '--max-bytes', '1')
+        self.assertEqual(rc, 0, err)
+        self.assertIn('--resume 1', first)
+        rc, rest, err = self.call(*args, '--resume', '1')
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(self.source_rows(rest), [(None, '2: 愛吃布丁')])
+        rc, out, err = self.call(*args, '--resume', '2')
+        self.assertEqual(rc, 1)
+        self.assertEqual(out, '')
+        self.assertIn('resume exceeds', err)
