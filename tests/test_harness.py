@@ -491,3 +491,31 @@ class HarnessTests(unittest.TestCase):
         self.assertIn('5: ', out_full)
         self.assertIn('尾檔內容', out_full)
         self.assertNotIn('budget reached', out_full)
+
+    def test_read_section_budget_resume_with_start(self):
+        long_p = '雪奈的裝備測試段落。' * 120
+        self.add_search_files({
+            'bigsec.md': f'# 總標題\n## 目標章節\n{long_p}\n{long_p}\n{long_p}\n## 下一章\n不該出現\n',
+        })
+        rc1, out1, _ = self.call('canon', 'read', 'characters/yukina/bigsec.md',
+                                 '--section', '目標章節', '--max-bytes', '4000')
+        self.assertEqual(rc1, 0)
+        self.assertIn('2: ## 目標章節', out1)
+        self.assertIn('3: ', out1)
+        self.assertIn('--section "目標章節" --start 4', out1)
+        self.assertNotIn('4: ', out1)
+
+        rc2, out2, _ = self.call('canon', 'read', 'characters/yukina/bigsec.md',
+                                 '--section', '目標章節', '--start', '4', '--max-bytes', '4000')
+        self.assertEqual(rc2, 0)
+        self.assertNotIn('2: ## 目標章節', out2)
+        self.assertNotIn('3: ', out2)
+        self.assertIn('4: ', out2)
+        self.assertIn('--section "目標章節" --start 5', out2)
+
+        rc3, out3, _ = self.call('canon', 'read', 'characters/yukina/bigsec.md',
+                                 '--section', '目標章節', '--start', '5', '--max-bytes', '4000')
+        self.assertEqual(rc3, 0)
+        self.assertIn('5: ', out3)
+        self.assertNotIn('不該出現', out3)
+        self.assertNotIn('budget reached', out3)

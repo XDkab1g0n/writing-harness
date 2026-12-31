@@ -765,14 +765,22 @@ def canon_read(a, commit):
                     covered_until = end
             if not matched:
                 raise ValueError(f'section not found in {p}: {a.section}')
-            for s_idx, (start, end) in enumerate(matched):
+            remaining_spans = [(max(start, a.start), end) for start, end in matched if end >= a.start]
+            if not remaining_spans:
+                raise ValueError(f'start exceeds matched section in {p}: {a.section}')
+            sec_lines_emitted = 0
+            for s_idx, (start, end) in enumerate(remaining_spans):
                 if s_idx and not emit('---'):
-                    print(f'... output budget reached in {p}; use --start {start} or --full')
+                    print(f'... output budget reached in {p}; use --section "{a.section}" --start {start} (or --full)')
                     return
                 for i in range(start, end + 1):
-                    if not emit(f'{i}: {lines[i - 1]}'):
-                        print(f'... output budget reached in {p}; use --start {i} or --full')
+                    if a.lines is not None and sec_lines_emitted >= a.lines:
+                        print(f'... more in {p} section; use --section "{a.section}" --start {i}')
                         return
+                    if not emit(f'{i}: {lines[i - 1]}'):
+                        print(f'... output budget reached in {p}; use --section "{a.section}" --start {i} (or --full)')
+                        return
+                    sec_lines_emitted += 1
         else:
             if a.start > len(lines):
                 raise ValueError('start exceeds file length')
