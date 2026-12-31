@@ -1,23 +1,21 @@
 ---
 name: curating
-description: 完稿驗收後將正文入庫、依真實讀者回饋維護品味與精選範文，並同步發布至 library。
+description: 將已驗收的定稿入庫，維護讀者回饋、品味與範文。
 ---
 
-# Curating｜完稿入庫與讀者品味維護
+使用者驗收定稿後才入庫。評價與品味只記錄使用者的真實回饋，沒有評語時保留「待讀」。
 
-僅在使用者明確驗收定稿或提供真實讀後回饋後啟用，寫作與盲讀階段不載入本指令。
+## 作品庫操作
 
-1. **檢查遠端同步**：先執行 `python harness.py status --fetch` 確認 `library/` 處於最新且乾淨狀態（未同步時先告知使用者處理，不強行覆寫）。
-2. **正文入庫或補記評價（CLI）**：
-   - **新定稿入庫**（確認檔案僅含純正文）：
-     `python harness.py library archive <story> <source.md> <篇名> --period "<時期>" --summary "<一句話發展>" [--note "<讀者評語>"]`
-     - 若僅更新既有作品的正文或整列欄位且工作區仍在，可加 `--overwrite`。
-   - **工作區已清理，僅補記或更新既有作品評價**（如將 `待讀` 更新為真實評語）：
-     `python harness.py library note <篇名> --note "<讀者評語>"`
-   - 嚴禁把模型自評或盲讀審稿充當讀者回饋寫入；未讀時 `--note` 維持 `待讀`。
-3. **品味調整**：僅在收到使用者真實讀後回饋時，視其意圖更新 `library/taste.md`。條目聚焦於**呈現手法、文風、敘事質地與角色詮釋方式**，抽離具體劇情橋段、場景或道具細節（可保留作品名稱作為參照，不寫成題材模板）。為維持流動性，全檔維持 50 行以內，但不必等到超限才精簡——每次更新時若品味轉向、出現反例或舊條目已過時僵化，直接改寫、合併或淘汰，避免靠堆疊但書把品味檔寫成靜態禁令清單。
-4. **範文精選（選用）**：僅當使用者特別肯定某段寫法值得作為標竿時，原字節錄至 `library/examples/` 對應主題檔並附簡評，同步更新 `library/examples/README.md` 的標竿表與精確行號（`Lstart–Lend`）。
-5. **驗證、發布與清理**：
-   - 執行 `python harness.py library check`，確認編碼、換行、總目連結、`taste.md` 行數與範文行號及完整性全數通過。
-   - 依使用者授權於 `library/` 內 `git commit`並 `git push`。
-   - 確認雲端同步後，依需求執行 `python harness.py workspace clean <story>` 清理已完成的工作區。
+有遠端時先用 `python harness.py status --fetch` 檢查同步狀態，保留既有變更。依需要選用以下命令。
+
+```sh
+python harness.py library archive <slug> <正文.md> "<篇名>" --period "<時期>" --summary "<摘要>"
+python harness.py library note "<篇名>" --note "<讀者評語>"
+python harness.py library check
+```
+
+- `archive` 同步更新正文與總目，可加 `--note`。確認要替換既有版本時才用 `--overwrite`。
+- `note` 可在工作區清理後更新總目。品味記在 `library/taste.md`，保留來源與脈絡，限 50 行。
+- 使用者指定為範文的片段按原文收入 `library/examples/`，同步更新該目錄的 `README.md` 與行號範圍。
+- 變更後執行 `library check`。依授權在 `library/` 提交與推送。僅在確認已保存且獲准清理後，才執行 `python harness.py workspace clean <slug>`。

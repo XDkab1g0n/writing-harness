@@ -1,8 +1,6 @@
 # Writing Harness
 
-Deep canon, thin harness, freehand writer.
-
-獨立的 LLM 小說創作工具。Git 管理正典版本，CLI 負責確定性檢索與稿件持久化；創作由宿主 Agent 自主完成。沒有模型 API 或固定工作流；作者可自行研究或委派宿主子代理。
+Git 管理正典版本，CLI 提供正典檢索、稿件保存與作品庫管理。作者依使用者要求自由創作。工具不呼叫模型 API，也不指定寫作流程。
 
 ## 初始化
 
@@ -26,21 +24,15 @@ library/examples/             # 按氣質分類的佳作片段
 workspace/                    # 進行中稿件、版本與回饋
 ```
 
-在已初始化的工作環境中啟動 Agent，給具體創作目標即可。例如：「讓整個地下世界見識銀色幽靈究竟有多可怕，寫成一篇現在篇小說。」AGENTS.md 是支援該入口的宿主之發現提示；其他宿主直接提供 writing skill。
+## 使用方式
 
-## Agent Skills
+從 [AGENTS.md](AGENTS.md) 進入，依任務選用方法。也可以單獨使用 CLI。
 
-- [writing](skills/writing/SKILL.md) 支援直接動筆或[先立骨架再寫初稿](skills/writing/references/skeleton-first.md)。初稿前按需查閱正典，範文選用，不預讀 `library/taste.md`。修訂時遇到具體難題，再選讀[戰鬥](skills/writing/references/combat.md)或[少女群像與日常](skills/writing/references/ensemble.md)的相關小節。
-- [reading](skills/reading/SKILL.md)：在獨立上下文純盲讀正文並校準讀者品味，不查證正典（正典核對由作者負責或視需要另行單獨委派）。交接正文路徑、使用者要求、回饋輸出路徑，以及存在時的 `library/taste.md`；跨環境無法共檔時，改由宿主內嵌原文並代存回饋。
-- [curating](skills/curating/SKILL.md)：僅於使用者驗收完稿或給出真實讀後回饋後啟用，負責作品入庫、更新總目、依真實回饋維護 `library/taste.md` 與精選範文、執行完整性檢查與遠端發布。
+- [創作與修訂](skills/writing/SKILL.md) 管理每篇作品的工作區與正典版本。作者可直接動筆，自行決定是否需要筆記、骨架或修訂。
+- [獨立盲讀](skills/reading/SKILL.md) 說明如何隔離上下文與交接稿件。無獨立上下文時只能自審。
+- [作品庫維護](skills/curating/SKILL.md) 用於已驗收的定稿與使用者實際提供的讀後回饋。
 
-子代理由宿主提供，本工具不模擬獨立 Agent。無子代理時可自審，但不能稱為獨立冷讀。Skills 不需全部預載。
-
-## 讀者品味與作品庫
-
-正典回答人物與世界是什麼；品味與佳作提供使用者偏好的閱讀體驗，不具有正典效力。作者與 Reader 可按需選讀佳作，不把整套範文固定塞入上下文，也不將舊專案的流程約束搬回來。
-
-使用者給出真實讀後回饋時，可依 [curating](skills/curating/SKILL.md) 把偏好與作品記入 `library/taste.md` 與 `library/stories/`，保留來源與脈絡；不要把模型自評寫成讀者回饋。`library` 若是 Git repo，長期保存由使用者或宿主依授權提交、推送；`bootstrap.py` 不代為發布。`canon`、`library`、`workspace` 各自獨立，使用者資料不屬於通用工具。
+`canon/world/` 是正典來源。作品、範文與讀者品味另存於 `library/`，供選用。`workspace/` 保存工作中的稿件。三者獨立於工具儲存庫，依授權分別管理。
 
 ## CLI
 
