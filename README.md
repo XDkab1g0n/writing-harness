@@ -26,11 +26,11 @@ library/examples/             # 按氣質分類的佳作片段
 workspace/                    # 進行中稿件、版本與回饋
 ```
 
-在已初始化的工作環境中啟動 Agent，給具體創作目標即可。例如：「讓整個地下世界見識銀色幽靈究竟有多可怕，寫成一篇現在篇小說。」AGENTS.md 是支援該入口的宿主之發現提示；其他宿主直接提供 writing skill。
+在已初始化的工作環境中啟動 Agent，給具體創作目標即可。說「寫一篇雪奈的故事」會先收到開頭，說「繼續」就再往前寫一段。想一次讀完，直接指定「這次寫完整篇」。支援 AGENTS.md 的宿主可從該檔進入，其他宿主直接使用 writing skill。
 
 ## Agent Skills
 
-- [writing](skills/writing/SKILL.md) 預設直接交付正文。由單一作者自行安排構思與正典檢索，僅依讀者要求交付骨架或分階段確認。新作預設不載入範文，初稿不預讀 `library/taste.md`，交稿前完整重讀並修訂。
+- [writing](skills/writing/SKILL.md) 預設逐段創作，讀者指定的範圍優先。正文累積在同一份 `draft.md`，隨時可以改變焦點或停下討論。單一作者自行構思與檢索，依當前場面選讀[戰鬥](skills/writing/references/combat.md)或[群像與日常](skills/writing/references/ensemble.md)的寫作工藝。新作預設不載入範文，初稿不預讀 `library/taste.md`。
 - [reading](skills/reading/SKILL.md) 僅在讀者要求獨立盲讀時啟用。在獨立上下文閱讀正文並校準讀者品味，不查證正典（正典核對由作者負責或視需要另行單獨委派）。交接正文路徑、使用者要求、回饋輸出路徑，以及存在時的 `library/taste.md`；跨環境無法共檔時，改由宿主內嵌原文並代存回饋。
 - [curating](skills/curating/SKILL.md)：僅於使用者驗收完稿或給出真實讀後回饋後啟用，負責作品入庫、更新總目、依真實回饋維護 `library/taste.md` 與精選範文、執行完整性檢查與遠端發布。
 
