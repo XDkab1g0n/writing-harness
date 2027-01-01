@@ -17,7 +17,8 @@ python bootstrap.py --canon-url https://github.com/XDkab1g0n/yukina-repo.git --l
 `bootstrap.py` 僅在目標不存在時完整 clone 遠端，既有目錄保留原狀，不自動 pull、覆寫或推送；加 `--fetch` 會向遠端檢查本地分支是否落後或有未提交變更。`library` 選用，也可使用自有的本地資料夾。
 
 ```text
-canon/world/                  # 唯一正典
+canon/world/                  # 正典主讀本（預設檢索範圍）
+canon/appendix/               # 同版正典附錄（選用）
 library/taste.md              # 讀者品味檔（選用，50 行內）
 library/stories/README.md     # 作品總目（選用）
 library/stories/              # 定稿作品正文
@@ -49,6 +50,9 @@ python harness.py status --fetch
 python harness.py workspace new my-story
 python harness.py canon tree characters/sakuya-yukina --meta --story my-story
 python harness.py canon search "銀色幽靈 假釋" --exclude history --story my-story
+python harness.py canon tree appendix --meta --story my-story
+python harness.py canon search "時雨" --scope appendix --story my-story
+python harness.py canon search "時雨" --scope all --story my-story
 python harness.py canon outline characters/kamishiro-tsubaki.md --story my-story
 python harness.py canon read characters/kamishiro-tsubaki.md --section 與雪奈 --story my-story
 python harness.py library example 熱牛奶
@@ -75,6 +79,8 @@ python harness.py library check
 | library note TITLE --note N [--period P --summary S] | 不需工作區直接更新 `stories/README.md` 評價與備註 |
 | library example [QUERY] | 列出精選範文索引，或依 `examples/README.md` 精確行號取出單段 |
 | library check | 檢查編碼換行、`stories/` 索引同步、`taste.md` 行數與範文完整性 |
+
+`tree` 與 `search` 預設查 `world/`。要查附錄，指定 `tree appendix` 或 `search QUERY --scope appendix`，也可指定子路徑。用 `all` 同查兩層，排除路徑仍以各自根目錄為準（如 `--exclude appendix/history`）。`outline` 與 `read` 可混讀兩層，附錄路徑須帶 `appendix/`。兩層共用故事鎖定的 Git 版本，沒有附錄的舊版本仍可照常使用。
 
 全域參數（`--canon`、`--workspace`、`--library`、`--story`、`--ref`）可放在命令之前或之後；亦可透過環境變數 `WH_CANON`、`WH_WORKSPACE`、`WH_LIBRARY` 指定路徑。於上層目錄執行時會自動回退解析工具所在目錄下的 `canon/`、`workspace/`、`library/`。正典 Git repo 須有 `world/` 目錄；檢索路徑支援 `/` 或 Windows `\`，可省略 `world/`，亦會自動剝除誤帶的 `canon/` 前綴。無字面命中不代表未設定。
 

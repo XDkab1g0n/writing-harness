@@ -41,6 +41,37 @@ class HarnessTests(unittest.TestCase):
         self.assertIn('world/characters/yukina/', out)
         self.assertNotIn('personality.md', out)
 
+    def test_appendix_is_opt_in_and_versioned(self):
+        path = 'appendix/characters/notes.md'
+        notes = self.repo / path
+        notes.parent.mkdir(parents=True)
+        notes.write_text('# 布丁模具\n矽膠\n', encoding='utf-8')
+        (self.repo / 'private.md').write_text('布丁', encoding='utf-8')
+        self.git('add', '.')
+        self.git('commit', '-qm', 'add details')
+        self.assertEqual(self.call('workspace', 'new', 'pin')[0], 0)
+        notes.write_text('# 布丁模具\n玻璃\n', encoding='utf-8')
+        self.git('commit', '-qam', 'change details')
+        search = ('canon', 'search', '布丁')
+        self.assertNotIn(path, self.call(*search)[1])
+        self.assertNotIn('appendix/', self.call('canon', 'tree')[1])
+        out = self.call(*search, '--scope', 'appendix')[1]
+        self.assertIn(path, out)
+        self.assertNotIn('personality.md', out)
+        out = self.call(*search, '--scope', 'all')[1]
+        self.assertIn('personality.md', out)
+        self.assertIn(path, out)
+        self.assertNotIn('private.md', out)
+        self.assertNotIn(path, self.call(*search, '--scope', 'all', '--exclude', 'appendix')[1])
+        self.assertIn('appendix/', self.call('canon', 'tree', 'all', '--meta')[1])
+        self.assertIn(path, self.call('canon', 'tree', 'appendix')[1])
+        self.assertIn('布丁模具', self.call('canon', 'outline', 'canon/'+path)[1])
+        self.assertIn('矽膠', self.call('canon', 'read', path, '--story', 'pin')[1])
+        self.assertIn('玻璃', self.call('canon', 'read', path.replace('/', '\\'))[1])
+        self.assertEqual(self.call('canon', 'read', 'appendix/../private.md')[0], 1)
+        self.assertEqual(self.call('--ref', 'HEAD~2', 'canon', 'read', path)[0], 1)
+        self.assertIn('personality.md', self.call('--ref', 'HEAD~2', *search, '--scope', 'all')[1])
+
     def test_search(self):
         rc, out, _ = self.call('canon', 'search', '布丁')
         self.assertEqual(rc, 0)

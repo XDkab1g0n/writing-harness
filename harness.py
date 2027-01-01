@@ -40,24 +40,32 @@ def resolve(repo, ref):
     return git(repo, 'rev-parse', '--verify', '--end-of-options', ref + '^{commit}').decode().strip()
 
 
+CANON_ROOTS = ('world', 'appendix')
+
+
 def scope_path(value):
-    """Normalize relative canon paths (including Windows backslashes and canon/world prefix)."""
+    """Normalize relative canon paths (including Windows backslashes and canon/ prefix)."""
     value = value.replace('\\', '/')
     if value == '':
         return 'world'
     p = PurePosixPath(value)
     if p.is_absolute() or '..' in p.parts or ':' in value:
         raise ValueError('expected a relative canon path')
-    parts = p.parts[1:] if len(p.parts) >= 2 and p.parts[:2] == ('canon', 'world') else p.parts
+    parts = p.parts[1:] if len(p.parts) >= 2 and p.parts[0] == 'canon' and p.parts[1] in CANON_ROOTS else p.parts
     if not parts:
         return 'world'
     p = PurePosixPath(*parts)
-    return str(p) if p.parts[0] == 'world' else str(PurePosixPath('world') / p)
+    return str(p) if p.parts[0] in CANON_ROOTS else str(PurePosixPath('world') / p)
+
+
+def query_scope(value):
+    # An empty internal prefix selects both roots. Unqualified paths remain in world/.
+    return '' if value == 'all' else scope_path(value)
 
 
 def paths(repo, commit, scope):
-    names = git(repo, 'ls-tree', '-r', '-z', '--name-only', commit, '--', 'world').decode('utf-8').split('\0')
-    return sorted(p for p in names if p.endswith('.md') and (p == scope or p.startswith(scope + '/')))
+    names = git(repo, 'ls-tree', '-r', '-z', '--name-only', commit, '--', *CANON_ROOTS).decode('utf-8').split('\0')
+    return sorted(p for p in names if p.endswith('.md') and (not scope or p == scope or p.startswith(scope + '/')))
 
 
 def batch_read(repo, commit, file_paths):
@@ -197,7 +205,7 @@ def matches(repo, commit, file_paths, query, *, regex=False, match_any=False):
 def search(a, commit):
     if not a.query.strip():
         raise ValueError('query must not be empty')
-    scope = scope_path(a.scope)
+    scope = query_scope(a.scope)
     file_paths = paths(a.canon, commit, scope)
     if not file_paths:
         raise ValueError('no Markdown files in scope')
@@ -660,16 +668,17 @@ def _first_title(lines):
 
 
 def canon_tree(a, commit):
-    scope = scope_path(a.scope)
+    scope = query_scope(a.scope)
     all_files = paths(a.canon, commit, scope)
+    prefix = scope + '/' if scope else ''
     entries = set()
     for p in all_files:
         if p == scope:
             entries.add(p)
             continue
-        rest = p[len(scope) + 1:].split('/')
+        rest = p[len(prefix):].split('/')
         for d in range(1, min(len(rest), a.depth) + 1):
-            entries.add(scope + '/' + '/'.join(rest[:d]) + ('/' if d < len(rest) else ''))
+            entries.add(prefix + '/'.join(rest[:d]) + ('/' if d < len(rest) else ''))
     if not entries:
         raise ValueError('no Markdown files in scope')
     shown = sorted(entries)[:a.limit]
@@ -691,11 +700,11 @@ def canon_tree(a, commit):
 
 
 def _requested_files(a, commit):
-    world_files = set(paths(a.canon, commit, 'world'))
+    canon_files = set(paths(a.canon, commit, ''))
     req_paths = []
     for raw in a.paths:
         p = scope_path(raw)
-        if p not in world_files:
+        if p not in canon_files:
             raise ValueError(f'not a canon Markdown file: {raw}')
         req_paths.append(p)
     return req_paths, batch_read(a.canon, commit, req_paths)
@@ -807,14 +816,14 @@ def main(argv=None):
     c = groups.add_parser('canon', parents=[common_sub])
     commands = c.add_subparsers(dest='cmd', required=True)
     t = commands.add_parser('tree', parents=[common_sub])
-    t.add_argument('scope', nargs='?', default='world')
+    t.add_argument('scope', nargs='?', default='world', help='world (default), appendix, all, or a subpath')
     t.add_argument('--depth', type=positive, default=2)
     t.add_argument('--limit', type=positive, default=80)
     t.add_argument('--meta', action='store_true', help='show line counts and H1 titles')
 
     s = commands.add_parser('search', parents=[common_sub])
     s.add_argument('query')
-    s.add_argument('--scope', default='world')
+    s.add_argument('--scope', default='world', help='world (default), appendix, all, or a subpath')
     s.add_argument('--exclude', action='append', default=[], help='exclude canon subpath (repeatable)')
     s.add_argument('--limit', type=positive, default=20)
     s.add_argument('--order', choices=('files', 'path'), default='files',
