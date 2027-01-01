@@ -30,8 +30,8 @@ workspace/                    # 進行中稿件、版本與回饋
 
 ## Agent Skills
 
-- [writing](skills/writing/SKILL.md) 支援直接動筆或[先立骨架再寫初稿](skills/writing/references/skeleton-first.md)。初稿前按需查閱正典，範文選用，不預讀 `library/taste.md`。
-- [reading](skills/reading/SKILL.md)：在獨立上下文純盲讀正文並校準讀者品味，不查證正典（正典核對由作者負責或視需要另行單獨委派）。交接正文路徑、使用者要求、回饋輸出路徑，以及存在時的 `library/taste.md`；跨環境無法共檔時，改由宿主內嵌原文並代存回饋。
+- [writing](skills/writing/SKILL.md) 預設直接交付正文。由單一作者自行安排構思與正典檢索，僅依讀者要求交付骨架或分階段確認。新作預設不載入範文，初稿不預讀 `library/taste.md`，交稿前完整重讀並修訂。
+- [reading](skills/reading/SKILL.md) 僅在讀者要求獨立盲讀時啟用。在獨立上下文閱讀正文並校準讀者品味，不查證正典（正典核對由作者負責或視需要另行單獨委派）。交接正文路徑、使用者要求、回饋輸出路徑，以及存在時的 `library/taste.md`；跨環境無法共檔時，改由宿主內嵌原文並代存回饋。
 - [curating](skills/curating/SKILL.md)：僅於使用者驗收完稿或給出真實讀後回饋後啟用，負責作品入庫、更新總目、依真實回饋維護 `library/taste.md` 與精選範文、執行完整性檢查與遠端發布。
 
 子代理由宿主提供，本工具不模擬獨立 Agent。無子代理時可自審，但不能稱為獨立冷讀。Skills 不需全部預載。
@@ -84,11 +84,11 @@ python harness.py library check
 
 ### 讀取正典原文
 
-`tree`、`search` 和 `outline` 用來找位置。`read` 預設輸出所選原文，不限行數或位元組。使用 `--story` 時，請依該篇鎖定版本的目錄選取路徑。以下範例使用《雪奈》散文重構版。
+`tree`、`search` 和 `outline` 用來找位置。`read` 預設輸出所選原文，不限行數或位元組。使用 `--story` 時，請依該篇鎖定版本的目錄選取路徑。以下範例使用《雪奈》分檔版。
 
 ```sh
-python harness.py canon read characters/sakuya-yukina/profile.md characters/sakuya-yukina/combat.md
-python harness.py canon read characters/sakuya-yukina/profile.md --section 校園
+python harness.py canon read characters/sakuya-yukina/overview.md characters/sakuya-yukina/personality-and-dialogue.md
+python harness.py canon read characters/sakuya-yukina/school-and-private-life.md --section 神山高中學生
 ```
 
 `--section` 比對標題中的字串，包含子節，重疊處只印一次。`--start N` 從每份文件的原始第 N 行起選取，`--lines N` 每份最多取 N 行。可搭配章節使用。
